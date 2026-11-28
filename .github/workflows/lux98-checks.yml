@@ -17,7 +17,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install pyproj pytest
+      - run: pip install pyproj pytest numpy pillow mapbox_earcut
       - run: Scripts/run_checks.sh
 
   web:
