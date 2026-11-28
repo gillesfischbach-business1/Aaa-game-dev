@@ -1,6 +1,38 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Einfache, eigenstaendig gestaltete Modelle (Kategorie D). Keine echten Marken.
+
+/** Ein Teil fuer `bake`: Geometrie, Farbe (sRGB-Hex), Lage und Streckung im gemeinsamen Bezugssystem. */
+interface BakePart { geo: THREE.BufferGeometry; color: number; at?: [number, number, number]; scale?: [number, number, number] }
+
+/**
+ * Fasst mehrere Teile mit eigener Farbe zu EINER Geometrie mit Eckpunktfarben zusammen.
+ * Grund: Auf schwachen Prozessoren kostet jeder Zeichenaufruf Zeit (gemessen: ~700 Aufrufe = ~12 ms je Bild
+ * auf i5-4200U), die Dreiecke selbst kaum. Teile, die sich gemeinsam bewegen, werden daher verschmolzen.
+ */
+export function bake(parts: BakePart[]): THREE.BufferGeometry {
+  const c = new THREE.Color();
+  const geos = parts.map((p) => {
+    const g = (p.geo.index ? p.geo : p.geo.toNonIndexed()).clone();
+    if (!g.index) g.setIndex([...Array(g.attributes.position.count).keys()]);
+    if (p.scale) g.scale(...p.scale);
+    if (p.at) g.translate(...p.at);
+    c.setHex(p.color);  // setHex rechnet sRGB in den linearen Arbeitsfarbraum um, wie Materialfarben
+    const n = g.attributes.position.count, col = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) col.set([c.r, c.g, c.b], i * 3);
+    g.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    return g;
+  });
+  const merged = mergeGeometries(geos);
+  if (!merged) throw new Error('bake: Teile passen nicht zusammen');
+  return merged;
+}
+
+/** Gemeinsame Materialien: alle Figuren bzw. Autos teilen sie (weniger Zustandswechsel beim Zeichnen). */
+const PERSON_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 });
+const CAR_MAT = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.5 });
+const GLASS_MAT = new THREE.MeshStandardMaterial({ color: 0x1a2228, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.85 });
 
 export interface PersonModel {
   root: THREE.Group;
@@ -16,44 +48,35 @@ const HAIR = [0x2a1a10, 0x5a3a1a, 0xb08a4a, 0x1a1a1a, 0x8a6a4a, 0x999999];
 export function makePerson(seed: number, opts: { jacket?: number } = {}): PersonModel {
   const pick = <T,>(arr: T[], s: number) => arr[Math.abs(Math.floor(Math.sin(seed * 91.7 + s) * 1e4)) % arr.length];
   const root = new THREE.Group();
-  const mat = (c: number) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-  const jacket = mat(opts.jacket ?? pick(CLOTHES, 1));
-  const jeans = mat(pick(JEANS, 2));
-  const skin = mat(pick(SKIN, 3));
-  const hair = mat(pick(HAIR, 4));
-  const shoe = mat(0x1d1a18);
+  const jacket = opts.jacket ?? pick(CLOTHES, 1);
+  const jeans = pick(JEANS, 2);
+  const skin = pick(SKIN, 3);
+  const hair = pick(HAIR, 4);
+  const shoe = 0x1d1a18;
 
-  const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.62, 0.26), jacket);
-  torso.position.y = 1.22;
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 10), skin);
-  head.position.y = 1.68;
-  head.scale.set(1, 1.15, 1.05);
-  const hairM = new THREE.Mesh(new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), hair);
-  hairM.position.y = 1.71;
-  const neck = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 6), skin);
-  neck.position.y = 1.56;
-  root.add(torso, head, hairM, neck);
+  // Rumpf, Hals, Kopf und Haare bewegen sich gemeinsam -> ein Teil (vorher 4)
+  const body = new THREE.Mesh(bake([
+    { geo: new THREE.BoxGeometry(0.46, 0.62, 0.26), color: jacket, at: [0, 1.22, 0] },
+    { geo: new THREE.SphereGeometry(0.13, 12, 10), color: skin, scale: [1, 1.15, 1.05], at: [0, 1.68, 0] },
+    { geo: new THREE.SphereGeometry(0.138, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55), color: hair, at: [0, 1.71, 0] },
+    { geo: new THREE.CylinderGeometry(0.05, 0.06, 0.1, 6), color: skin, at: [0, 1.56, 0] },
+  ]), PERSON_MAT);
+  root.add(body);
 
-  const makeLimb = (x: number, y: number, len: number, w: number, m: THREE.Material, footMat?: THREE.Material) => {
-    const pivot = new THREE.Group();
+  // Arm mit Hand bzw. Bein mit Schuh: je ein Teil, Drehpunkt an Schulter/Huefte (vorher je 2)
+  const makeLimb = (x: number, y: number, len: number, w: number, limbColor: number, foot: boolean) => {
+    const pivot = new THREE.Mesh(bake([
+      { geo: new THREE.BoxGeometry(w, len, w), color: limbColor, at: [0, -len / 2, 0] },
+      foot
+        ? { geo: new THREE.BoxGeometry(w + 0.02, 0.08, 0.26), color: shoe, at: [0, -len + 0.04, 0.05] }
+        : { geo: new THREE.BoxGeometry(w * 0.9, 0.1, w * 0.9), color: skin, at: [0, -len - 0.04, 0] },
+    ]), PERSON_MAT);
     pivot.position.set(x, y, 0);
-    const limb = new THREE.Mesh(new THREE.BoxGeometry(w, len, w), m);
-    limb.position.y = -len / 2;
-    pivot.add(limb);
-    if (footMat) {
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(w + 0.02, 0.08, 0.26), footMat);
-      foot.position.set(0, -len + 0.04, 0.05);
-      pivot.add(foot);
-    } else {
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(w * 0.9, 0.1, w * 0.9), skin);
-      hand.position.y = -len - 0.04;
-      pivot.add(hand);
-    }
     root.add(pivot);
     return pivot;
   };
-  const legs: [THREE.Object3D, THREE.Object3D] = [makeLimb(-0.11, 0.92, 0.88, 0.16, jeans, shoe), makeLimb(0.11, 0.92, 0.88, 0.16, jeans, shoe)];
-  const arms: [THREE.Object3D, THREE.Object3D] = [makeLimb(-0.3, 1.5, 0.6, 0.12, jacket), makeLimb(0.3, 1.5, 0.6, 0.12, jacket)];
+  const legs: [THREE.Object3D, THREE.Object3D] = [makeLimb(-0.11, 0.92, 0.88, 0.16, jeans, true), makeLimb(0.11, 0.92, 0.88, 0.16, jeans, true)];
+  const arms: [THREE.Object3D, THREE.Object3D] = [makeLimb(-0.3, 1.5, 0.6, 0.12, jacket, false), makeLimb(0.3, 1.5, 0.6, 0.12, jacket, false)];
   root.traverse((o) => { if (o instanceof THREE.Mesh) { o.castShadow = true; } });
   return { root, legs, arms };
 }
@@ -84,36 +107,29 @@ export function makeCar(seed: number, style = seed % 3, paint?: number): CarMode
   const body = new THREE.Group();
   root.add(body);
   const color = paint ?? PAINT[Math.abs(Math.floor(Math.sin(seed * 12.3) * 1e4)) % PAINT.length];
-  const paintMat = new THREE.MeshStandardMaterial({ color, roughness: 0.35, metalness: 0.55 });
-  const glass = new THREE.MeshStandardMaterial({ color: 0x1a2228, roughness: 0.1, metalness: 0.6, transparent: true, opacity: 0.85 });
-  const black = new THREE.MeshStandardMaterial({ color: 0x151515, roughness: 0.7 });
-  const chrome = new THREE.MeshStandardMaterial({ color: 0xcccccc, roughness: 0.25, metalness: 0.9 });
+  const BLACK = 0x151515, CHROME = 0xcccccc;
 
   const L = style === 1 ? 3.95 : 4.55, W = style === 1 ? 1.66 : 1.70;
-  const lower = new THREE.Mesh(new THREE.BoxGeometry(W, 0.62, L), paintMat);
-  lower.position.y = 0.62;
-  body.add(lower);
   // Kabine: bei Limousine mit Kofferraumstufe, bei Kompakt/Kombi lang nach hinten
   const cabinLen = style === 0 ? L * 0.48 : style === 1 ? L * 0.55 : L * 0.62;
   const cabinZ = style === 0 ? -0.1 : style === 1 ? -0.35 : -0.45;
-  const cabin = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.5, cabinLen), glass);
-  cabin.position.set(0, 1.18, cabinZ);
-  const roof = new THREE.Mesh(new THREE.BoxGeometry(W - 0.14, 0.06, cabinLen - 0.25), paintMat);
-  roof.position.set(0, 1.45, cabinZ - 0.02);
-  const pillarGeo = new THREE.BoxGeometry(0.06, 0.5, 0.08);
+  // Lack, Dach, Saeulen, Stossstangen (schwarzer Kunststoff, typisch spaete 80er/90er), Grill, Zierleiste:
+  // ein einziges Teil mit Eckpunktfarben (vorher 10 Teile)
+  const parts: BakePart[] = [
+    { geo: new THREE.BoxGeometry(W, 0.62, L), color, at: [0, 0.62, 0] },
+    { geo: new THREE.BoxGeometry(W - 0.14, 0.06, cabinLen - 0.25), color, at: [0, 1.45, cabinZ - 0.02] },
+    { geo: new THREE.BoxGeometry(W + 0.04, 0.16, 0.14), color: BLACK, at: [0, 0.45, -L / 2 - 0.04] },
+    { geo: new THREE.BoxGeometry(W + 0.04, 0.16, 0.14), color: BLACK, at: [0, 0.45, L / 2 + 0.04] },
+    { geo: new THREE.BoxGeometry(W * 0.5, 0.16, 0.03), color: BLACK, at: [0, 0.74, -L / 2 - 0.005] },
+    { geo: new THREE.BoxGeometry(W + 0.02, 0.04, L * 0.9), color: CHROME, at: [0, 0.72, 0] },
+  ];
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-    const p = new THREE.Mesh(pillarGeo, paintMat);
-    p.position.set(sx * (W / 2 - 0.08), 1.18, cabinZ + sz * (cabinLen / 2 - 0.05));
-    body.add(p);
+    parts.push({ geo: new THREE.BoxGeometry(0.06, 0.5, 0.08), color, at: [sx * (W / 2 - 0.08), 1.18, cabinZ + sz * (cabinLen / 2 - 0.05)] });
   }
-  body.add(cabin, roof);
-  // Stossstangen (schwarzer Kunststoff, typisch spaete 80er/90er), Kuehlergrill
-  const bumperGeo = new THREE.BoxGeometry(W + 0.04, 0.16, 0.14);
-  const fb = new THREE.Mesh(bumperGeo, black); fb.position.set(0, 0.45, -L / 2 - 0.04);
-  const rb = new THREE.Mesh(bumperGeo, black); rb.position.set(0, 0.45, L / 2 + 0.04);
-  const grill = new THREE.Mesh(new THREE.BoxGeometry(W * 0.5, 0.16, 0.03), black); grill.position.set(0, 0.74, -L / 2 - 0.005);
-  const strip = new THREE.Mesh(new THREE.BoxGeometry(W + 0.02, 0.04, L * 0.9), chrome); strip.position.set(0, 0.72, 0);
-  body.add(fb, rb, grill, strip);
+  const shell = new THREE.Mesh(bake(parts), CAR_MAT);
+  const cabin = new THREE.Mesh(new THREE.BoxGeometry(W - 0.12, 0.5, cabinLen), GLASS_MAT);
+  cabin.position.set(0, 1.18, cabinZ);
+  body.add(shell, cabin);
   // Breite eckige Rueckleuchten-Baender (zeittypisch), Scheinwerfer
   const headlights: THREE.Mesh[] = [], taillights: THREE.Mesh[] = [];
   for (const sx of [-1, 1]) {
@@ -125,12 +141,14 @@ export function makeCar(seed: number, style = seed % 3, paint?: number): CarMode
     body.add(hl, tl);
   }
   // Raeder
-  const wheelGeo = new THREE.CylinderGeometry(0.31, 0.31, 0.2, 14).rotateZ(Math.PI / 2);
-  const hubGeo = new THREE.CylinderGeometry(0.19, 0.19, 0.21, 10).rotateZ(Math.PI / 2);
+  // Reifen + Felge als ein Teil je Rad (dreht sich gemeinsam)
+  const wheelGeo = bake([
+    { geo: new THREE.CylinderGeometry(0.31, 0.31, 0.2, 14).rotateZ(Math.PI / 2), color: BLACK },
+    { geo: new THREE.CylinderGeometry(0.19, 0.19, 0.21, 10).rotateZ(Math.PI / 2), color: CHROME },
+  ]);
   const wheels: THREE.Object3D[] = [];
   for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
-    const w = new THREE.Group();
-    w.add(new THREE.Mesh(wheelGeo, black), new THREE.Mesh(hubGeo, chrome));
+    const w = new THREE.Mesh(wheelGeo, CAR_MAT);
     w.position.set(sx * (W / 2 - 0.12), 0.31, sz * (L / 2 - 0.78));
     wheels.push(w);
     root.add(w);

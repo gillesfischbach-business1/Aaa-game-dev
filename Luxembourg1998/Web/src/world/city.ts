@@ -172,8 +172,18 @@ export function buildCity(data: WorldData, scene: THREE.Scene, opts: { trees: nu
 
   // ---------- Gebaeude ----------
   const { map: facadeMap, emissive: facadeEmissive } = facadeTextures();
-  const walls = new GeoBuilder();
-  const roofs = new GeoBuilder();
+  // Gebaeude in Kacheln (TILE m): jede Kachel ist ein eigenes Mesh mit eigener Begrenzung. So zeichnet die
+  // Grafikkarte nur Kacheln im Blickfeld und in der Schattenkarte nur Kacheln nahe dem Spieler.
+  const TILE = 250;
+  const tiles = new Map<string, { walls: GeoBuilder; roofs: GeoBuilder }>();
+  const tileOf = (poly: [number, number][]) => {
+    let cx = 0, cz = 0;
+    for (const [x, z] of poly) { cx += x; cz += z; }
+    const key = `${Math.floor(cx / poly.length / TILE)},${Math.floor(cz / poly.length / TILE)}`;
+    let t = tiles.get(key);
+    if (!t) { t = { walls: new GeoBuilder(), roofs: new GeoBuilder() }; tiles.set(key, t); }
+    return t;
+  };
   const canopies = new GeoBuilder();
   const footprints: [number, number][][] = [];
   const color = new THREE.Color();
@@ -193,6 +203,7 @@ export function buildCity(data: WorldData, scene: THREE.Scene, opts: { trees: nu
     }
     footprints.push(poly);
     collision.addFootprint(poly, b.b, top);
+    const { walls, roofs } = tileOf(poly);
     const r = pseudoRandom(bi * 3.1);
     const palette = b.k === 1 || b.k === 2 || b.k === 3 ? SANDSTONE : PLASTER;
     color.setHex(b.k === 4 ? 0xa8a49c : palette[Math.floor(r * palette.length)]);
@@ -259,13 +270,19 @@ export function buildCity(data: WorldData, scene: THREE.Scene, opts: { trees: nu
     // beidseitig: OSM-Grundrisse sind nicht immer korrekt orientiert (sonst Blick durch Waende)
     map: facadeMap, vertexColors: true, roughness: 0.88, side: THREE.DoubleSide, emissiveMap: facadeEmissive, emissive: new THREE.Color(0xffffff), emissiveIntensity: 0,
   });
-  const wallMesh = new THREE.Mesh(walls.build(), facadeMat);
-  wallMesh.castShadow = wallMesh.receiveShadow = true;
-  wallMesh.name = 'buildings';
   const roofMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, metalness: 0.05, side: THREE.DoubleSide });
-  const roofMesh = new THREE.Mesh(roofs.build(), roofMat);
-  roofMesh.castShadow = roofMesh.receiveShadow = true;
-  root.add(wallMesh, roofMesh);
+  const buildings = new THREE.Group();
+  buildings.name = 'buildings';
+  for (const [key, t] of tiles) {
+    for (const [gb, mat, kind] of [[t.walls, facadeMat, 'walls'], [t.roofs, roofMat, 'roofs']] as const) {
+      if (!gb.idx.length) continue;
+      const m = new THREE.Mesh(gb.build(), mat);
+      m.name = `${kind}_${key}`;
+      m.castShadow = m.receiveShadow = true;
+      buildings.add(m);
+    }
+  }
+  root.add(buildings);
   if (canopies.pos.length) {
     const canopyMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.4, metalness: 0.3, transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false });
     const canopyMesh = new THREE.Mesh(canopies.build(), canopyMat);
