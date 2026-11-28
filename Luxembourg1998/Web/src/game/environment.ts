@@ -16,7 +16,7 @@ export class Environment {
   night = 0;
   sunElevation = 0;
 
-  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadows: boolean, private simpleSky = false) {
+  constructor(private scene: THREE.Scene, private renderer: THREE.WebGLRenderer, shadows: boolean, private simpleSky = false, shadowMapSize = 2048) {
     this.sky = new Sky();
     this.sky.visible = !simpleSky;
     this.sky.scale.setScalar(20000);
@@ -29,7 +29,7 @@ export class Environment {
 
     this.sun = new THREE.DirectionalLight(0xffffff, 3);
     this.sun.castShadow = shadows;
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(shadowMapSize, shadowMapSize);
     const sc = this.sun.shadow.camera;
     sc.left = sc.bottom = -90;
     sc.right = sc.top = 90;

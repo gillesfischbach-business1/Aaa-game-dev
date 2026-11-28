@@ -29,7 +29,8 @@ import { Traffic } from './traffic';
 import { UI, drawMap } from './ui';
 import { Vehicle } from './vehicle';
 
-export type Quality = 'high' | 'low';
+import { PROFILES, type Quality } from './quality';
+export type { Quality } from './quality';
 const SAVE_KEY = 'lux98.slot1';
 
 /** Begehbarer Innenraum (liegt unsichtbar unter dem Gelaende) */
@@ -114,17 +115,18 @@ export class Game {
 
   constructor(canvas: HTMLCanvasElement, world: WorldData, readonly quality: Quality, lang: Lang) {
     this.ui.lang = lang;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: quality === 'high', powerPreference: 'high-performance' });
-    this.renderer.setPixelRatio(quality === 'high' ? Math.min(window.devicePixelRatio, 2) : 1);
+    const prof = PROFILES[quality];
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: prof.antialias, powerPreference: 'high-performance' });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, prof.maxPixelRatio));
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
-    this.renderer.shadowMap.enabled = quality === 'high';
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.enabled = prof.shadows;
+    this.renderer.shadowMap.type = prof.softShadows ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
     this.input = new Input(canvas);
-    this.city = buildCity(world, this.scene, { trees: quality === 'high' ? 3500 : 900 });
+    this.city = buildCity(world, this.scene, { trees: prof.trees });
     const touch = (window.matchMedia?.('(pointer: coarse)').matches ?? false) || new URLSearchParams(location.search).has('touch');
-    this.env = new Environment(this.scene, this.renderer, quality === 'high', quality === 'low' || touch);
-    this.traffic = new Traffic(this.city, this.scene, quality === 'high' ? 32 : 14, quality === 'high' ? 80 : 30);
+    this.env = new Environment(this.scene, this.renderer, prof.shadows, prof.simpleSky || touch, prof.shadowMapSize);
+    this.traffic = new Traffic(this.city, this.scene, prof.cars, prof.pedestrians);
 
     this.player = makePerson(1, { jacket: 0x5a4632 });
     this.scene.add(this.player.root, this.marker);

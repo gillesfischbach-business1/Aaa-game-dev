@@ -37,6 +37,22 @@ node tests/e2e/m08.mjs http://localhost:4173/ ./shots     # Mission 08 mit vorbe
 Welt neu erzeugen: `python3 -m lux98.bake_web OSM_ORDNER DEM.json ../Web/src/data/world.json` (aus `Scripts/`),
 Höhen laden: `python3 -m lux98.fetch_dem 49.5975 6.1220 49.6135 6.1400 25 DEM.json`.
 
+## Grafikstufen und Grafikkarte
+Drei Stufen: **niedrig**, **mittel**, **hoch** (Startbildschirm → Grafik, oder Link `?quality=low|mid|high`).
+„Automatisch“ wählt nach dem Grafikchip (`src/game/quality.ts`, Tests in `tests/quality.test.ts`).
+
+Gemessen auf einem Notebook mit Intel HD 4400 + GeForce GT 750M, 1366×768, Edge (`tests/e2e/gpu-bench.mjs`):
+
+| Chip | niedrig | mittel | hoch | automatisch |
+|---|---|---|---|---|
+| Intel HD 4400 | 50 B/s | 27 B/s | 25 B/s | niedrig |
+| GeForce GT 750M | 60 B/s | 55 B/s | 56 B/s | hoch |
+
+Notebooks mit zwei Grafikchips starten den Browser oft auf dem schwachen Intel-Chip.
+**Abhilfe:** `npm run build:single` und dann **„LUX98 starten (Grafikkarte).bat“** doppelklicken (Edge mit der starken
+Grafikkarte, Vollbild, eigenes Profil – `Alt+F4` beendet). Dauerhaft: Windows-Einstellungen → System → Anzeige →
+Grafikeinstellungen → Microsoft Edge → „Hohe Leistung“.
+
 ## Grenzen (ehrlich)
 - Grafik bewusst einfach (Quader-Figuren, prozedurale Fassaden); kein Fotorealismus.
 - Bildrate in der Cloud (Software-Rendering, ~4 FPS) ist nicht aussagekräftig; auf echten Geräten nicht gemessen.
