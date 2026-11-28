@@ -160,11 +160,14 @@ function update(dt){
     const [s,th,br]=readInput(); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
     const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); Audio_.slide=pl.slide||0;
-    // exhaust flames follow the engine: a shift pop throws a flame whose size grows with the bang and the revs, the overrun crackle only flickers small and blue
+    // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
+    // The pops are short (5-30 ms) and sit inside the engine sound, so the flame is short too: 50-100 ms of fire and light, never a long torch.
+    // pw is the pop's sound level (1.05-1.35 on a full-throttle upshift, .7 on a downshift); dividing by 1.35 makes the strongest pop 1.
+    // The flame keeps 90 % of the car's speed so it stays on the tailpipe as a short tongue; before, it kept only 15 % and flew off backwards as a ball at speed.
     if(Audio_.spitFlag||Audio_.crackFlag){ const pw=Audio_.spitFlag||0, ck=Audio_.crackFlag||0; Audio_.spitFlag=0; Audio_.crackFlag=0;
-      if(pl.car==='smaragd'){ const rv=clamp((Audio_.rpm-2000)/5000,0,1), big=pw>0, k0=big?clamp(pw*(.6+.8*rv),.4,2.2):.3*Math.min(1,ck), c2=Math.cos(pl.h), s2=Math.sin(pl.h), n=big?Math.round(3+5*k0):2, lz=1.74;
-        if(big){ G.spitT=.1+.06*k0; G.spitP=k0; } else if(!(G.spitT>0)){ G.spitT=.05; G.spitP=.25; }
-        for(const sd of [-.2,.2]) for(let k=0;k<n;k++){ const hot=big&&k>=n*.35, sp=big?k0:.5, lf=big?.1+.07*k0:.07; G.parts.push({x:pl.x+sd*c2+lz*s2,y:.93,z:pl.z-sd*s2+lz*c2,vx:s2*rr(1,4)*sp+rr(-.5,.5)-pl.v*s2*.15,vy:rr(1.5,4)*sp,vz:c2*rr(1,4)*sp+rr(-.5,.5)-pl.v*c2*.15,life:lf,max:lf,s:rr(.06,.13)*(big?.7+.5*k0:.6),col:hot?[1,.5+.2*Math.random(),.12]:[.45,.65,1],em:big?12+6*k0:9,g:2}); } } }
+      if(pl.car==='smaragd'){ const rv=clamp((Audio_.rpm-2000)/5000,0,1), big=pw>0, k0=big?clamp(pw/1.35*(.55+.6*rv),.3,1.15):.3*Math.min(1,ck), c2=Math.cos(pl.h), s2=Math.sin(pl.h), n=big?Math.round(2+4*k0):2, lz=1.74;
+        if(big){ G.spitT=.03+.04*k0; G.spitP=k0; } else if(!(G.spitT>0)){ G.spitT=.05; G.spitP=.25; }
+        for(const sd of [-.2,.2]) for(let k=0;k<n;k++){ const hot=big&&k>=n*.35, sp=big?k0:.5, lf=big?.04+.05*k0:.06; G.parts.push({x:pl.x+sd*c2+lz*s2,y:.93,z:pl.z-sd*s2+lz*c2,vx:s2*rr(1,4)*sp+rr(-.5,.5)-pl.v*s2*.9,vy:rr(1.5,4)*sp,vz:c2*rr(1,4)*sp+rr(-.5,.5)-pl.v*c2*.9,life:lf,max:lf,s:rr(.06,.13)*(big?.6+.4*k0:.6),col:hot?[1,.5+.2*Math.random(),.12]:[.45,.65,1],em:big?10+5*k0:9,g:2}); } } }
     // wedged between obstacles? After four seconds of throttle or brake without moving, the car is set back on the street.
     if((th>0||br>0)&&Math.abs(pl.v)<.35){ G.stuckT=(G.stuckT||0)+dt; if(G.stuckT>4){ G.stuckT=0; backOnRoad(pl); toast('Festgefahren: zurück auf die Straße gesetzt'); } } else G.stuckT=0;
     if(pl.slide>5&&Math.random()<dt*30){ const c2=Math.cos(pl.h), s2=Math.sin(pl.h), L2=VEH[pl.car].half[1]*.75; for(const sd of [-1,1]) G.parts.push({x:pl.x+s2*L2+c2*sd*.75,y:.12,z:pl.z+c2*L2-s2*sd*.75,vx:rr(-.4,.4),vy:rr(.3,.9),vz:rr(-.4,.4),life:.7,max:.7,s:.2,col:[.5,.5,.52],em:.06,g:-.4}); }
