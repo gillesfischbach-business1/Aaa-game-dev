@@ -13,3 +13,5 @@ __pycache__/
 .pytest_cache/
 # lokaler CMake-Build des Kerns
 /build/
+# Welt-Export fuer Unreal (erzeugt, nicht einchecken)
+unreal_export/

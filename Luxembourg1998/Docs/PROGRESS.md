@@ -165,3 +165,12 @@ Bericht und Status aller Befunde: `Docs/COUNCIL_REVIEW_2026-11-28.md`.
 - Tests nach allen Council-Fixes: vitest 27/27 (inkl. Erreichbarkeit), Touch 8/8, M08 22/22, Smoke 80/80, Kern 151; Artifact Version 8.
 - Welt: hohe Mauern sperren Strassen nicht mehr (Durchgaenge, Kollision nur bis Mauerhoehe); Innenraum-Lampen nur an,
   wenn man drin ist; Touch: kein Herunterziehen-Neuladen/Zoomen.
+
+## 2026-11-28 – Welt-Export fuer Unreal (B3)
+- Neu: `Scripts/lux98/export_unreal.py` (world.json -> 16-Bit-Hoehenbild 2647x1891 @ 1 m + `terrain_import.json`,
+  Gebaeude/Wege/Mauern/Wasser als GLB-Kacheln 250 m, Strassen-/Gleis-Splines, Gruen/Wasserlaeufe/Orte als JSON,
+  `manifest.json`), eigener GLB-Schreiber + Leser; `Scripts/unreal/import_world.py` (Unreal-Python, UNGETESTET).
+- Tatsaechlich geprueft (hier): 10 neue pytest-Tests (synthetische Welt: Hoehenzuordnung, Wicklung/Normalen,
+  Dach ohne Hof, Bruecke auf Fahrbahnhoehe, Achsen wie geo.py); voller Export der echten Welt mit Nachpruefung
+  aller GLB-Dateien OK (275 Kacheln, ca. 288 000 Dreiecke, Dachflaeche = Grundflaeche).
+- NICHT geprueft: Import in Unreal (keine Engine hier); Achsen-Umrechnung des Unreal-glTF-Importers nur aus der Doku.

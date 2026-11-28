@@ -16,5 +16,11 @@
    M04 bleibt gesperrt, bis Fouer-Termine 1998 belegt.
 1. (erledigt) Dialogsystem und Notizbuch im Kern + Unreal-Huellen – Unreal-Huellen beim ersten Windows-Build pruefen.
 2. Weitere Dialoge aus der Browser-Fassung nach Data/Dialogue uebertragen, damit beide Fassungen sie teilen.
-3. GIS-Pipeline fuer Unreal: `bake_web.py`-Ausgabe (bereits EPSG:2169-basiert) als Import fuer Unreal nutzen.
+3. GIS-Pipeline fuer Unreal: erledigt hier (`Scripts/lux98/export_unreal.py`: 16-Bit-Hoehenbild + Landscape-Werte,
+   Gebaeude/Wege/Mauern/Wasser als 250-m-Kacheln im glTF-Format, Strassen-Splines, Manifest; 10 Tests).
+   Offen, braucht den PC (gehoert zu A): Export laut README "Welt nach Unreal bringen" importieren,
+   `Scripts/unreal/import_world.py` zum ersten Mal laufen lassen (UNGETESTET) und das Output Log zurueckmelden –
+   besonders, ob die Grenzen-Pruefung "passen" meldet (sonst Achsen des glTF-Imports falsch).
+   Danach hier: Nanite/LOD-Einstellungen, Dachformen, Landscape-Splines/PCG aus `roads_splines.json`,
+   historischer Abgleich der Gebaeude (Ziel 1998) statt Geometrie von heute.
 4. Quellen beschaffen fuer die offenen Kernfragen in `HISTORICAL_RESEARCH.md` (Fouer-Termine 1998 zuerst).
