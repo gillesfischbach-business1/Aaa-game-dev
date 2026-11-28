@@ -1,0 +1,17 @@
+# Unreal
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+.vs/
+*.sln
+*.suo
+*.VC.db
+*.opensdf
+# Python
+__pycache__/
+.pytest_cache/
+# lokaler CMake-Build des Kerns
+/build/
+# Welt-Export fuer Unreal (erzeugt, nicht einchecken)
+unreal_export/

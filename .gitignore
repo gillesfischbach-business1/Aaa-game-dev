@@ -75,3 +75,6 @@ DerivedDataCache/*
 
 # Python
 __pycache__/
+
+# Unreal-Export (ZIP)
+Luxembourg1998/unreal_export_zip/
