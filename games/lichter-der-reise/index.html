@@ -238,6 +238,27 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 @media (max-height:460px){ .ld-tip{font-size:12.5px} .ld-foot{gap:5px} }
 @media (prefers-reduced-motion:reduce){ .ld-p,.ld-p img{animation:none!important;opacity:1} .ld-p img.b{display:none} }
 
+/* chapter title card */
+#chapterO{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) scale(.96);z-index:40;text-align:center;pointer-events:none;opacity:0;transition:opacity .9s ease,transform 1.2s ease;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.8)}
+#chapterO.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chapterO small{display:block;font:600 13px/1 Manrope,system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#ffb36b;margin-bottom:10px}
+#chapterO b{display:block;font:400 clamp(36px,6vw,64px)/1.05 'Instrument Serif',Georgia,serif}
+/* learning-by-playing hint */
+#tutBox{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);transform:translate(-50%,10px);z-index:30;max-width:min(520px,86vw);padding:12px 18px;border-radius:14px;background:rgba(14,10,20,.82);border:1px solid rgba(255,200,120,.35);color:#fff;font:600 15px/1.4 Manrope,system-ui,sans-serif;text-align:center;opacity:0;pointer-events:none;transition:opacity .4s,transform .4s}
+#tutBox.show{opacity:1;transform:translate(-50%,0)}
+#tutBox small{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#ffb36b;margin-bottom:4px}
+/* pause menu: progress and album */
+#pauseO .card{max-height:92vh;overflow:auto}
+#pauseAlbum{width:100%}
+#pauseAlbum .prog{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;width:100%}
+#pauseAlbum .prog div{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px}
+#pauseAlbum .prog b{display:block;font-size:18px;color:#fff}
+#pauseAlbum .prog small{font-size:11px;color:var(--muted)}
+.album.mini{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.album.mini .polaroid .ph{aspect-ratio:16/9;display:grid;place-items:center;background:#1c1824;color:#6b6378;font-size:22px}
+.album.mini .polaroid img{aspect-ratio:16/9;object-fit:cover}
+.album.mini .todo{opacity:.55}
+@media (max-width:560px){ .album.mini{grid-template-columns:repeat(2,minmax(0,1fr))} }
 </style>
 </head>
 <body>
@@ -263,7 +284,7 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 
 <div id="hud" hidden>
   <div id="obj" class="hud-box">
-    <div class="eyebrow" style="font-size:10px">Ziel</div>
+    <div class="eyebrow" id="objEye" style="font-size:10px">Ziel</div>
     <div id="objTitle">Ziel</div>
     <div id="objText"></div>
     <div class="row" style="gap:8px"><span id="objArrow">▲</span><span id="objDist"></span></div>
@@ -320,7 +341,7 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
   <div class="card" style="align-items:flex-start">
     <div class="eyebrow">Pause</div>
     <h2>Kurz durchatmen.</h2>
-    <div class="row"><button class="btn" id="btnResume">Weiterfahren</button><button class="btn ghost" id="btnOptPause">Optionen</button><button class="btn ghost" id="btnReset">Zurück auf die Straße</button><button class="btn ghost" id="btnRestart">Neues Spiel</button></div>
+    <div class="row"><button class="btn" id="btnResume">Weiterfahren</button><button class="btn ghost" id="btnOptPause">Optionen</button><button class="btn ghost" id="btnPaint">Lackierung</button><button class="btn ghost" id="btnReset">Zurück auf die Straße</button><button class="btn ghost" id="btnRestart">Neues Spiel</button></div>
   </div>
 </div>
 
@@ -349,7 +370,7 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
   <div class="card err">
     <div class="eyebrow">WebGPU wird benötigt</div>
     <h2>Dieser Browser kann die Grafik nicht starten.</h2>
-    <p class="lede" id="errText">Öffne das Spiel in einem aktuellen Chrome oder Edge (Computer und Android) oder in Safari ab Version 26 (Mac, iPhone, iPad).</p>
+    <p class="lede" id="errText">Öffne das Spiel in einem aktuellen Chrome oder Edge (Computer und Android) oder in Safari ab Version 26 (Mac, iPhone, iPad).<br><br>Älterer Windows-Laptop (z. B. GeForce GT 750M)? Starte das Spiel mit der Datei „Lichter der Reise starten (Grafikkarte).bat“ aus dem Spielordner. Sie öffnet Edge so, dass die Grafikkarte benutzt wird.</p>
   </div>
 </div>
 
@@ -1687,7 +1708,7 @@ function genCanal(){ const C=CANAL, cx=(C.x0+C.x1)/2, cz=(C.z0+C.z1)/2, L=C.x1-C
   S('box',cx,C.water-1.5,cz,L,1,C.z1-C.z0,MAT.STONE,[.2,.2,.2]); S('box',cx,C.water,cz,L,.1,C.z1-C.z0,MAT.WATER,[.03,.07,.07]); mapRect('water',C.x0,C.z0,C.x1,C.z1);
   for(const z of [C.z0,C.z1]){ S('box',cx,C.water/2-.5,z+(z===C.z0?-.6:.6),L,-C.water+1,1.2,MAT.STONE,[.45,.32,.26]); }
   for(const x of [C.x0,C.x1]) S('box',x,C.water/2-.5,cz,1.2,-C.water+1,C.z1-C.z0,MAT.STONE,[.45,.32,.26]);
-  const bx=EHV_BRIDGES.map(i=>CITY.ehv.cx+i*OW.P);
+  const bx=EHV_BRIDGES.map(i=>CITY.ehv.cx+i*OW.P); LM.canal={x:CITY.ehv.cx,z:cz};
   for(const z of [C.z0-.5,C.z1+.5]){ let x=C.x0; for(const b of bx.concat([C.x1+7])){ const g0=b-7, g1=b+7; if(g0>x){ S('box',(x+Math.min(g0,C.x1))/2,.55,z,Math.min(g0,C.x1)-x,1.1,.25,MAT.STD+.4,[.1,.1,.12],.7); addCol(x,z-.3,Math.min(g0,C.x1),z+.3); } x=g1; } }
   for(const b of bx){ S('box',b,-.4,cz,12,.8,C.z1-C.z0+2,MAT.STONE,[.5,.4,.32]); for(const dx of [-6.4,6.4]){ S('box',b+dx,.55,cz,.3,1.1,C.z1-C.z0,MAT.STD+.4,[.1,.1,.12],.7); addCol(b+dx-.2,C.z0,b+dx+.2,C.z1); } }
   for(let x=C.x0+30;x<C.x1-30;x+=rr(40,70)){ if(bx.some(b=>Math.abs(b-x)<16)) continue; partsAt(compileParts([['yHull',0,0,0,.22,.22,.22,MAT.PAINT+.3,pick([[.12,.25,.18],[.5,.12,.1],[.1,.12,.2]]),.2],['box',0,1.1,1,1.6,.9,2.6,MAT.STD+.6,[.85,.82,.76],0]],MESHIDX),x,C.water+.2,C.z0+4,Math.PI/2); }
@@ -1758,15 +1779,15 @@ function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
     if(d==='valley'||d==='canal') continue;
     if(key==='lux'&&i===-1&&j===3){ belvalPlaza(x0,z0,x1,z1); LM.belval={x:(x0+x1)/2,z:z0-6}; continue; }
     if(key==='lux'&&i===0&&j===3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.48,.45]); mapRect('block',x0,z0,x1,z1); redBuilding((x0+x1)/2,(z0+z1)/2); continue; }
-    if(key==='lux'&&j>=3&&i<=-3){ S('box',(x0+x1)/2,.02,(z0+z1)/2,x1-x0,.04,z1-z0,MAT.PAVER+.6,[.3,.28,.26]); mapRect('industry',x0,z0,x1,z1); furnaceBlock((x0+x1)/2,(z0+z1)/2); continue; }
-    if(key==='lux'&&i===-1&&j===-3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.47,.42]); mapRect('block',x0,z0,x1,z1); cathedral((x0+x1)/2,(z0+z1)/2); continue; }
+    if(key==='lux'&&j>=3&&i<=-3){ S('box',(x0+x1)/2,.02,(z0+z1)/2,x1-x0,.04,z1-z0,MAT.PAVER+.6,[.3,.28,.26]); mapRect('industry',x0,z0,x1,z1); furnaceBlock((x0+x1)/2,(z0+z1)/2); if(!LM.furnace||i>LM.furnace.i) LM.furnace={x:(x0+x1)/2,z:z0-6,i}; continue; }
+    if(key==='lux'&&i===-1&&j===-3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.47,.42]); mapRect('block',x0,z0,x1,z1); cathedral((x0+x1)/2,(z0+z1)/2); LM.cathedral={x:(x0+x1)/2,z:z1+6}; continue; }
     if(key==='lux'&&i===-2&&j===0){ fillBlock(x0,z0,x1,z1,STYLE.altstadt,env); continue; }
     if(d==='park'){ parkBlock(x0,z0,x1,z1); continue; }
     if(squares.has(nk(i,j))){ townSquare(x0,z0,x1,z1,env); continue; }
     if(d==='glow'){ glowPlaza(x0,z0,x1,z1); continue; }
     if(d==='lichtturm'){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.5,.5]); mapRect('block',x0,z0,x1,z1); lichtturm((x0+x1)/2,(z0+z1)/2); continue; }
     if(d==='ufo'){ mapRect('block',x0,z0,x1,z1); ufo((x0+x1)/2,(z0+z1)/2); continue; }
-    if(d==='station'){ station(x0,z0,x1,z1); continue; }
+    if(d==='station'){ station(x0,z0,x1,z1); LM.station={x:(x0+x1)/2,z:z0-6}; continue; }
     fillBlock(x0,z0,x1,z1,STYLE[d],env); }
   if(key==='lux'){ bar(X(-2)+h+14,Z(1)-h-8); LM.bar={x:X(-2)+h+14,z:Z(1)}; LM.view={x:X(-2),z:Z(-2)+40}; }
 }
@@ -2013,60 +2034,186 @@ function updateHumans(dt,pl){ spawnPeds(pl.x,pl.z); if(Math.random()<dt) spawnBi
 function drawHumans(cx,cz){ drawPeds(cx,cz); drawBikes(cx,cz); drawCafes(cx,cz); drawBirds(cx,cz,G.time,G.hour); }
 
 /* ===== Story missions in the open world =====
-   A line: {w: speaker, t: text, img?: photo card, cap?: caption} */
+   A line: {w: speaker, t: text (or function returning text), img?: photo card, sv?: local Street-View key, cap?: caption,
+            if?: ()=>bool (line is skipped when false), choices?: [{label, set?:{flag:delta}, reply?:[lines]} | {label, fn}]}
+   Flags (G.flags): bond = Léo und Mira, trust = Vertrauen zu Valère, poster/noemie/promise = was ihr über Noémie wisst. */
 const NAMES={leo:'Léo',mira:'Mira',val:'Valère',narr:''};
 const IMG={belval:'assets/panel_belval.jpg',bruecke:'assets/panel_bruecke.jpg',bar:'assets/panel_bar.jpg',abend:'assets/panel_abend.jpg',glut:'assets/glutplatz.jpg',monaco:'assets/monaco.jpg'};
+/* Optional photos from Google Street View, downloaded only on Gilles' PC (tools/streetview_holen.py -> assets/local/sv/, never uploaded).
+   A line with sv:'key' shows that photo when the file exists; otherwise the line simply has no photo. */
+const SV_KEYS=['hochofen','bruecke','grund','kathedrale','bahnhof','kanal','glow','lichtturm','autobahn'];
+const SV_OK={};
+function loadStreetview(){ for(const k of SV_KEYS){ const im=new Image(); im.onload=()=>{ SV_OK[k]='assets/local/sv/'+k+'.jpg'; }; im.onerror=()=>{}; im.src='assets/local/sv/'+k+'.jpg'; } }
+const F=()=>G.flags||(G.flags={});
 const STORY={
  prologue:[
   {w:'narr',img:IMG.belval,cap:'Belval, ein Abend im November',t:'Seit dem Großen Erlöschen fällt Glut vom Himmel. In Luxemburg und weit darüber hinaus gehen die Lichter aus, Straße für Straße.'},
-  {w:'narr',img:IMG.belval,cap:'Belval, ein Abend im November',t:'Léo und Mira stehen mit Fidèle, ihrem alten weißen Lieferwagen, vor der Belval Plaza. Mira macht ein Foto. Wie immer.'},
-  {w:'narr',t:'Neben ihnen hält ein Wagen, den es eigentlich nicht geben dürfte. Smaragdgrün, goldene Felgen, Kennzeichen VH 3107.'},
-  {w:'val',t:'Ihr seid die beiden, die Funken sammeln? Man sagt, in Eindhoven steht ein Lichtturm. Wer genug Funken hinbringt, kann ihn wieder entzünden.'},
-  {w:'mira',t:'Und dann?'},
-  {w:'val',t:'Dann leuchten beide Städte wieder. Ich mache euch ein Angebot: Nehmt meinen Smaragd, wann immer ihr wollt. Ich fahre so lange eure Kiste. Wechselt einfach, wenn ihr steht.'},
-  {w:'leo',t:'Pass bloß gut auf Fidèle auf. Sie hat Gefühle.'}],
- tut:[{w:'narr',t:'Fahren: W A S D oder Pfeiltasten. Leertaste: Lichtstoß (kostet 5 Funken). C: Auto wechseln, wenn ihr steht. K: Karte. Am Handy: Tasten am Rand.'},
-      {w:'narr',t:'Goldene Funken liegen überall auf den Straßen. Der goldene Lichtstrahl zeigt euer nächstes Ziel.'}],
- bruecke:[{w:'narr',img:IMG.bruecke,cap:'Pont des Lumières',t:'Unter der Brücke liegt das Tal, und auf der anderen Seite die Altstadt. Ihre Fenster leuchten noch.'},
+  {w:'narr',img:IMG.belval,cap:'Belval, ein Abend im November',t:'Léo und Mira stehen mit Fidèle vor der Belval Plaza. Fidèle ist ein alter weißer Lieferwagen. Früher gehörte er Léos Großvater.'},
+  {w:'mira',t:'Halt still. Noch eins. Das Licht ist gerade perfekt.'},
+  {w:'leo',t:'Du sagst das bei jedem Foto.'},
+  {w:'mira',t:'Und ich habe jedes Mal recht. Irgendwann sind das die einzigen Bilder, die zeigen, wie es hier mal aussah.'},
+  {w:'narr',t:'Neben ihnen hält ein Wagen, den es eigentlich nicht geben dürfte. Smaragdgrün, goldene Felgen, Kennzeichen VH 3107. Ein Mann mit silbernem Haar lässt die Scheibe herunter.'},
+  {w:'val',t:'Valère. Freut mich. Ihr seid die beiden, die nachts Funken einsammeln, oder? Man redet über euch.'},
+  {w:'leo',t:'Kommt drauf an, wer redet.'},
+  {w:'val',t:'Leute, die hoffen. In Eindhoven steht ein Lichtturm. Wer genug Funken hinbringt, kann ihn wieder entzünden. Dann leuchten beide Städte wieder.'},
+  {w:'mira',t:'Und warum erzählst du das ausgerechnet uns?'},
+  {w:'val',t:'Weil ihr nicht aufgebt. Das sieht man. Ich mache euch ein Angebot: Nehmt meinen Smaragd, wann immer ihr wollt. Wechselt einfach, wenn ihr steht. Und funkt mich an, wenn ihr Hilfe braucht.',
+   choices:[{label:'„Abgemacht. Danke, Valère.“',set:{trust:1},reply:[{w:'val',t:'Gut. Ich mag Menschen, die nicht lange zögern.'}]},
+            {label:'„Wo ist der Haken?“',set:{trust:-1},reply:[{w:'val',t:'Kein Haken. Nur eine Geschichte, die ich euch irgendwann erzähle. Nicht heute.'},{w:'mira',t:'Hm. Ich behalte dich im Auge.'}]}]},
+  {w:'leo',t:'Pass bloß auf, falls du Fidèle mal fährst. Sie hat Gefühle.'},
+  {w:'val',t:'Das haben die besten Autos.'}],
+ tut:[{w:'narr',t:'Fahren: W A S D oder Pfeiltasten. Umschalt: Handbremse. C: Auto wechseln, wenn ihr steht. K: Karte. Am Handy: Tasten am Rand.'},
+      {w:'narr',t:'Der goldene Lichtstrahl und der Pfeil oben zeigen euch immer das nächste Ziel.'}],
+ // ---------- Kapitel 1: Belval ----------
+ hochofen:[{w:'narr',sv:'hochofen',cap:'Die Hochöfen von Belval',t:'Die alten Hochöfen ragen schwarz in den Abendhimmel. Rost, Stahl und Treppen, die nirgendwo mehr hinführen.'},
+  {w:'mira',sv:'hochofen',cap:'Die Hochöfen von Belval',t:'Mein Vater hat hier gearbeitet. Dreißig Jahre. Er hat immer gesagt, früher war die Nacht hier orange, weil die Öfen geglüht haben.'},
+  {w:'mira',t:'Als sie zugemacht haben, hat er ein Jahr lang kaum geredet. Dann hat er mir seine alte Kamera geschenkt. „Halt fest, was bleibt“, hat er gesagt.',
+   choices:[{label:'Ihre Hand nehmen',set:{bond:1},reply:[{w:'leo',t:'Dann halten wir das hier zusammen fest. Mach dein Foto. Ich warte.'},{w:'mira',t:'…Danke.'}]},
+            {label:'„Und jetzt sammelst du Funken statt Fotos?“',reply:[{w:'mira',t:'Beides. Ein Foto zeigt, was war. Ein Funke zeigt, was wieder werden kann.'}]}]},
+  {w:'narr',t:'Klick. Mira steckt die Kamera weg. In der Ferne glimmen goldene Punkte auf der Straße.'},
+  {w:'leo',t:'Da! Funken. Mehr als ich je auf einem Haufen gesehen habe.'}],
+ funken:[{w:'val',t:'Funk an Fidèle. Nicht schlecht für den Anfang. Hört zu: Mit fünf Funken könnt ihr einen Lichtstoß zünden. Leertaste. Er macht euch schnell und schützt euch vor Glut.'},
+  {w:'leo',t:'Und wenn wir sie alle verballern?'},
+  {w:'val',t:'Dann sammelt ihr neue. Funken sind wie Mut. Man verliert sie, man findet sie wieder.'},
+  {w:'mira',t:'Er redet wie ein Glückskeks.'},
+  {w:'val',t:'Ich höre euch übrigens. Fahrt zur großen Brücke über das Tal. Die Altstadt wartet.'},
+  {w:'narr',t:'Kapitel 1 abgeschlossen. Belval leuchtet ein kleines bisschen mehr als vorhin.'}],
+ // ---------- Kapitel 2: Die Altstadt ----------
+ bruecke:[{w:'narr',img:IMG.bruecke,sv:'bruecke',cap:'Pont des Lumières',t:'Unter der Brücke liegt das Tal, und auf der anderen Seite die Altstadt. Ihre Fenster leuchten noch.'},
   {w:'mira',img:IMG.bruecke,cap:'Pont des Lumières',t:'Schau! Da oben brennen noch Lichter. Weil hier jemand nicht aufgegeben hat.'},
-  {w:'leo',t:'Genau wie wir. Komm, ich lade dich auf was ein. Die Bar mit dem lila Licht ist gleich hinter der Brücke.'}],
- bar:[{w:'narr',img:IMG.bar,cap:'Le Pont Violet',t:'Vor der kleinen Bar mit dem lila und blauen Licht halten sie an. Zwei Flaschen, ein kurzes Anstoßen.'},
+  {w:'mira',t:'Léo, warum machst du das eigentlich? Die Funken, die Nächte, das alles.',
+   choices:[{label:'„Wegen dir.“',set:{bond:1},reply:[{w:'mira',t:'Das ist unfair. Darauf kann ich nichts Schlaues sagen.'},{w:'leo',t:'Musst du auch nicht.'}]},
+            {label:'„Wegen Opa. Fidèle war sein Wagen.“',set:{bond:1},reply:[{w:'leo',t:'Er hat mit ihr Brot ausgefahren, jeden Morgen um vier. Er hat gesagt, Licht bringen ist der schönste Beruf.'},{w:'mira',t:'Dann bringen wir Licht. Für ihn.'}]},
+            {label:'„Keine Ahnung. Ist halt besser als rumsitzen.“',reply:[{w:'mira',t:'Lügner. Aber ein netter.'}]}]},
+  {w:'leo',t:'Komm, ich lade dich auf was ein. Die Bar mit dem lila Licht ist gleich hinter der Brücke.'}],
+ bar:[{w:'narr',img:IMG.bar,cap:'Le Pont Violet',t:'Vor der kleinen Bar mit dem lila und blauen Licht halten sie an. Drinnen, ganz hinten, sitzt Valère allein an einem Tisch.'},
+  {w:'val',t:'Ich dachte mir, dass ihr hier vorbeikommt. Jeder kommt irgendwann ins Pont Violet.'},
   {w:'mira',img:IMG.bar,cap:'Le Pont Violet',t:'Auf Fidèle. Und auf alle, die noch Licht im Fenster haben.'},
-  {w:'leo',t:'Lass uns noch zur Mauer über dem Grund fahren. Von dort sieht man die ganze Stadt.'}],
- abend:[{w:'narr',img:IMG.abend,cap:'Über dem Grund',t:'Sie stehen an der Mauer über dem Tal. Unten glänzt der Fluss, oben die Altstadt.'},
-  {w:'leo',img:IMG.abend,cap:'Über dem Grund',t:'Eindhoven ist nicht weit. Einmal die A-Route der Lichter runter, dann sind wir da.'},
-  {w:'mira',t:'Dann los. Der Lichtturm wartet.'}],
- ehv:[{w:'narr',t:'Willkommen in Eindhoven. Backsteinhäuser, ein Kanal, alte Fabrikhallen. Und mitten in der Stadt glüht der Himmel orange.'},
-  {w:'val',t:'Das ist der Glutplatz. Dort fallen die meisten Funken, aber auch die meiste Glut. Passt auf euch auf.'}],
- glowStart:[{w:'mira',t:'Da oben! Die Kugeln fallen. Sammel so viele Funken wie du kannst, und weich den roten Ringen aus!'}],
+  {w:'val',t:'Auf die Fenster.'},
+  {w:'narr',t:'Valère dreht ein altes Foto zwischen den Fingern. Als er merkt, dass Mira hinsieht, steckt er es weg.'},
+  {w:'mira',t:'Wer ist das auf dem Foto?',
+   choices:[{label:'Nachhaken',set:{trust:-1},reply:[{w:'val',t:'Jemand, den ich verloren habe. Mehr nicht. Bitte.'},{w:'leo',t:'Mira, lass gut sein.'}]},
+            {label:'Ihn in Ruhe lassen',set:{trust:1},reply:[{w:'leo',t:'Du musst nichts erzählen, Valère.'},{w:'val',t:'Danke. Irgendwann. Versprochen.'}]}]},
+  {w:'val',t:'Fahrt noch zur Kathedrale. Nachts ist sie das Schönste, was diese Stadt hat.'}],
+ kathedrale:[{w:'narr',sv:'kathedrale',cap:'Die Kathedrale',t:'Die Türme der Kathedrale stehen dunkel gegen den Himmel. Nur oben in den Spitzen glimmt noch ein warmes Licht.'},
+  {w:'narr',t:'Am Tor hängen Zettel. Vermisste aus der Nacht des Großen Erlöschens. Viele Gesichter, viele Namen.'},
+  {w:'mira',t:'Léo. Schau mal hier. „Noémie Hart, Wärterin des Lichtturms Eindhoven. Seit dem Erlöschen vermisst.“'},
+  {w:'leo',t:'Und?'},
+  {w:'mira',t:'Das ist das Gesicht von Valères Foto. Ich bin mir sicher.',
+   choices:[{label:'„Wir fragen ihn.“',set:{poster:1},reply:[{w:'leo',t:'Aber nicht über Funk. Wenn er es erzählen will, dann von Angesicht zu Angesicht.'}]},
+            {label:'„Das geht uns nichts an.“',set:{poster:1,bond:-1},reply:[{w:'mira',t:'Vielleicht. Aber er schleppt das ganz allein mit sich rum. Das geht mich schon was an.'}]}]},
+  {w:'leo',t:'Komm. Lass uns noch zur Mauer über dem Grund. Von dort sieht man die ganze Stadt.'}],
+ abend:[{w:'narr',img:IMG.abend,sv:'grund',cap:'Über dem Grund',t:'Sie stehen an der Mauer über dem Tal. Unten glänzt der Fluss, oben die Altstadt.'},
+  {w:'mira',t:'Weißt du, was ich am meisten vermisse? Nicht das Licht. Die Geräusche. Leute auf der Straße. Musik aus den Fenstern.'},
+  {w:'leo',img:IMG.abend,cap:'Über dem Grund',t:'Das kommt wieder. Ich versprech’s dir.',
+   choices:[{label:'„Und wenn nicht, bleibe ich trotzdem bei dir.“',set:{bond:1},reply:[{w:'mira',t:'Das war das Kitschigste, was du je gesagt hast.'},{w:'mira',t:'Sag es nochmal. Irgendwann.'}]},
+            {label:'„Eindhoven ist nicht weit. Wir schaffen das.“',reply:[{w:'mira',t:'Einmal die A-Route der Lichter runter. Klingt fast einfach.'}]}]},
+  {w:'narr',t:'Das Funkgerät knackt. Rauschen. Dann Valères Stimme, leiser als sonst.'},
+  {w:'val',t:'Hört zu. In Eindhoven fällt die Glut früher als gedacht. Wenn ihr den Turm entzünden wollt, dann heute Nacht. Ich warte am Bahnhof. Ich muss euch etwas sagen.'},
+  {w:'mira',t:'Dann los. Der Lichtturm wartet.'},
+  {w:'narr',t:'Kapitel 2 abgeschlossen. Die Altstadt hält ihre Lichter fest, bis ihr zurückkommt.'}],
+ // ---------- Kapitel 3: Die A-Route der Lichter ----------
+ ehv:[{w:'narr',sv:'autobahn',cap:'Die A-Route der Lichter',t:'Willkommen in Eindhoven. Backsteinhäuser, ein Kanal, alte Fabrikhallen. Und mitten in der Stadt glüht der Himmel orange.'},
+  {w:'leo',t:'Wir sind da. Fidèle hat nicht einmal gemeckert.'},
+  {w:'mira',t:'Zum Bahnhof. Valère wartet.'}],
+ bahnhof:[{w:'narr',sv:'bahnhof',cap:'Bahnhof Eindhoven',t:'Unter der großen Bahnhofsuhr steht Valère. Er sieht müde aus, älter als vorhin in der Bar.'},
+  {w:'val',t:'Ich war nicht ehrlich zu euch. Das Foto. Das ist Noémie, meine kleine Schwester. Sie war die Wärterin des Lichtturms.'},
+  {w:'mira',if:()=>F().poster>0,t:'Wir wissen es. Ihr Name hängt an der Kathedrale.'},
+  {w:'val',t:'In der Nacht des Erlöschens ist sie hinaufgestiegen, um das Licht zu halten. Seitdem hat sie niemand mehr gesehen.'},
+  {w:'val',t:'Ich habe euch gebraucht, weil ich es allein nicht schaffe. Ich bin zu oft mit dem Smaragd im Kreis gefahren und habe gehofft, dass irgendwas passiert.',
+   choices:[{label:'„Wir helfen dir. Versprochen.“',set:{trust:1,promise:1,noemie:1},reply:[{w:'val',t:'Das… habe ich nicht verdient. Aber ich nehme es an.'},{w:'leo',t:'Fidèle nimmt jeden mit, der Licht braucht.'}]},
+            {label:'„Warum hast du das nicht gleich gesagt?“',set:{noemie:1},reply:[{w:'val',t:'Weil ich Angst hatte, dass ihr sonst Mitleid habt statt Hoffnung. Mit Mitleid entzündet man keinen Turm.'},{w:'mira',t:'Das Gute ist: Wir haben beides.'}]}]},
+  {w:'val',t:'Noémie hatte ein Hausboot am Kanal. Ich war seitdem nicht mehr dort. Ich kann nicht. Fahrt ihr hin?'}],
+ kanal:[{w:'narr',sv:'kanal',cap:'Am Kanal',t:'Ein kleines Hausboot, die Fenster blind vom Staub. Auf dem Dach steht eine Laterne ohne Licht.'},
+  {w:'narr',t:'Drinnen liegt ein Notizbuch auf dem Tisch. Mira schlägt die letzte Seite auf.'},
+  {w:'mira',t:'„Wenn der Turm wieder brennt, finde ich heim.“'},
+  {w:'leo',t:'Sie wollte, dass jemand ihn entzündet. Sie hat damit gerechnet.'},
+  {w:'mira',t:'Dann brauchen wir Funken. Viele. Am Kanal entlang liegen genug.'},
+  {w:'narr',t:'Mira nimmt die erloschene Laterne mit. Einfach so. Es fühlt sich richtig an.'}],
+ kanalFunken:[{w:'val',t:'Ich habe euch beobachtet. Ihr sammelt, als ginge es um euer eigenes Zuhause.'},
+  {w:'leo',t:'Vielleicht tut es das.'},
+  {w:'val',t:'Auf dem Glutplatz fallen jetzt die Kugeln. Dort sind die meisten Funken, aber auch die meiste Glut. Passt auf euch auf.'},
+  {w:'narr',t:'Kapitel 3 abgeschlossen. Der Himmel über Eindhoven wird immer röter.'}],
+ // ---------- Kapitel 4: GLOW ----------
+ glowStart:[{w:'mira',t:'Da oben! Die Kugeln fallen. Sammel so viele Funken wie du kannst, und weich den roten Ringen aus!'},
+  {w:'leo',t:'Und wenn’s eng wird: Lichtstoß. Festhalten!'}],
  glowEnd:[{w:'narr',t:'Mitten auf dem Glutplatz hält Léo an und steigt aus. Um ihn herum schweben brennende Kugeln, still wie Laternen.'},
   {w:'leo',t:'Von Nahem sehen sie gar nicht bedrohlich aus. Eher wie Erinnerungen, die niemand mehr abholt.'},
-  {w:'narr',img:IMG.glut,cap:'Der Glutplatz, Eindhoven',t:'Mira macht ein Foto von ihm. Es wird später ihr Lieblingsbild von dieser Reise.'},
-  {w:'mira',img:IMG.glut,cap:'Der Glutplatz, Eindhoven',t:'Manchmal muss man stehen bleiben, um zu sehen, wie weit man schon gekommen ist. Komm, gleich geht die Sonne auf. Zum Lichtturm.'}],
- finale:[{w:'narr',t:'Der Morgen dämmert über Eindhoven. Vor dem Lichtturm hält Valère neben euch.'},
-  {w:'val',t:'Respekt. Ihr habt mehr Funken gesammelt als irgendwer vor euch.'},
-  {w:'val',t:'Also, letztes Angebot. Gebt mir die Funken, dann gehört der Smaragd euch, für immer. Oder ihr bringt sie in den Lichtturm, dann leuchten beide Städte wieder, und der Wagen bleibt bei mir.'},
+  {w:'narr',img:IMG.glut,sv:'glow',cap:'Der Glutplatz, Eindhoven',t:'Mira macht ein Foto von ihm. Es wird später ihr Lieblingsbild von dieser Reise.'},
+  {w:'mira',img:IMG.glut,cap:'Der Glutplatz, Eindhoven',t:'Manchmal muss man stehen bleiben, um zu sehen, wie weit man schon gekommen ist.'},
+  {w:'mira',if:()=>F().bond>=2,t:'Und mit wem.'},
+  {w:'mira',t:'Komm, gleich geht die Sonne auf. Zum Lichtturm.'}],
+ finale:[{w:'narr',sv:'lichtturm',cap:'Der Lichtturm',t:'Der Morgen dämmert über Eindhoven. Vor dem Lichtturm hält Valère neben euch.'},
+  {w:'val',t:()=>'Respekt. '+G.light+' Funken. Mehr als irgendwer vor euch.'},
+  {w:'val',if:()=>!F().noemie,t:'Also, letztes Angebot. Gebt mir die Funken, dann gehört der Smaragd euch, für immer. Oder ihr bringt sie in den Lichtturm, und der Wagen bleibt bei mir.'},
+  {w:'val',if:()=>F().noemie,t:'Ich sollte euch den Smaragd anbieten. Das war mein Plan: Funken gegen Wagen, und dann gehe ich allein hinauf. Aber das ist nicht mehr mein Plan.'},
+  {w:'val',if:()=>F().noemie,t:'Der Smaragd gehört euch, wenn ihr wollt. Oder wir gehen zusammen hinauf. Ihr entscheidet.'},
   {w:'mira',t:'Léo?'},
   {w:'leo',t:'…',choices:[{label:'In den Lichtturm damit',fn:()=>ending(true)},{label:'Den Smaragd nehmen',fn:()=>ending(false)}]}],
  goodEnd:n=>[
   {w:'leo',t:'Danke, Valère. Aber Fidèle hat uns hierher gebracht. Sie bringt uns auch wieder nach Hause.'},
-  {w:'val',t:'Ihr seid völlig verrückt. Wisst ihr das?'},
+  {w:'val',if:()=>!F().noemie,t:'Ihr seid völlig verrückt. Wisst ihr das?'},
+  {w:'narr',if:()=>F().noemie,t:'Zu dritt steigen sie die Treppen hinauf. Mira trägt Noémies Laterne. Oben angekommen, stellt sie sie mitten in die gläserne Krone.'},
   {w:'narr',t:'Mira öffnet das Glas. '+n+' Funken steigen auf und fließen in den Lichtturm. Er strahlt so hell, dass man ihn bis nach Luxemburg sieht. Überall gehen die Fenster wieder an.'},
-  {w:'val',t:'Eins noch. Ich habe ein Haus in Monte-Carlo, direkt am Hafen. Kommt im Sommer vorbei. Und bringt die Kiste mit.'},
+  {w:'narr',if:()=>F().noemie,t:'Und für einen Augenblick brennt in der Laterne ein eigenes, kleines Licht. Niemand hat sie angezündet.'},
+  {w:'val',if:()=>F().noemie,t:'Noémie…? Sie ist auf dem Weg. Ich weiß es einfach.'},
+  {w:'val',if:()=>F().trust>=1,t:'Ihr habt mir mehr zurückgegeben als einen Turm. Ich habe ein Haus in Monte-Carlo, direkt am Hafen. Kommt im Sommer vorbei. Und bringt die Kiste mit.'},
+  {w:'val',if:()=>!(F().trust>=1),t:'Eins noch. Ich habe ein Haus in Monte-Carlo, direkt am Hafen. Kommt im Sommer vorbei. Und bringt die Kiste mit.'},
+  {w:'mira',if:()=>F().bond>=3,t:'Léo. Was du an der Mauer gesagt hast. Sag es jetzt.'},
+  {w:'leo',if:()=>F().bond>=3,t:'Egal ob es hell ist oder dunkel. Ich bleibe bei dir.'},
   {w:'narr',img:IMG.monaco,cap:'Monte-Carlo, ein paar Monate später',t:'Und das haben sie gemacht. Dieses Foto ist der Beweis.'}],
  badEnd:[{w:'narr',t:'Die Funken wechseln den Besitzer. Der Smaragd schnurrt wie eine Katze. Hinter euch bleibt der Lichtturm dunkel.'},
+  {w:'val',if:()=>F().noemie,t:'Ich kann es euch nicht verübeln. Aber ich gehe jetzt allein hinauf. Wie immer.'},
   {w:'mira',t:'Er fährt sich toll. Er fühlt sich nur nach nichts an.'},
   {w:'leo',t:'Fidèle steht da hinten ganz allein. Das war falsch, oder?'}]
 };
-const BARKS_FREE=[['mira','Da vorne liegen Funken!'],['leo','Fidèle schnurrt heute richtig.'],['mira','Weißt du noch, wie wir hier das erste Mal lang gefahren sind?'],['val','Funk an Fidèle: Wie fährt sich mein Smaragd?']];
-/* missions: target is resolved lazily from landmarks */
+/* Short remarks while driving. Each has a condition; the game picks one that fits the moment and avoids repeating itself. */
+const BARKS=[
+ {w:'mira',t:'Da vorne liegen Funken!'},
+ {w:'leo',t:'Fidèle schnurrt heute richtig.',if:()=>G.player.car==='fidele'},
+ {w:'mira',t:'Weißt du noch, wie wir hier das erste Mal lang gefahren sind?',if:()=>G.player.x<300},
+ {w:'val',t:'Funk an Fidèle: Wie fährt sich mein Smaragd?',if:()=>G.player.car==='smaragd'},
+ {w:'leo',t:'Der Smaragd will nicht fahren. Er will fliegen.',if:()=>G.player.car==='smaragd'&&Math.abs(G.player.v)>28},
+ {w:'mira',t:'Léo! Fidèle ist kein Rennwagen. Sie ist eine Dame.',if:()=>G.player.car==='fidele'&&Math.abs(G.player.v)>24},
+ {w:'mira',t:'Langsam, ich will die Stadt auch sehen.',if:()=>Math.abs(G.player.v)>30},
+ {w:'leo',t:'So still nachts. Man hört nur den Motor und dich atmen.',if:()=>G.hour>22||G.hour<5},
+ {w:'mira',t:'Gleich geht die Sonne auf. Ich liebe diese Farbe.',if:()=>G.hour>5&&G.hour<7},
+ {w:'mira',t:'Regen auf der Scheibe. Das ist mein Lieblingsgeräusch.',if:()=>(envCur.rain||0)>.5},
+ {w:'leo',t:'Autobahn. Endlich mal geradeaus.',if:()=>G.player.x>MOTORWAY.x0&&G.player.x<MOTORWAY.x1},
+ {w:'mira',t:'Mach das Radio an. Irgendwas, das nach Sommer klingt.',if:()=>G.player.x>MOTORWAY.x0&&G.player.x<MOTORWAY.x1},
+ {w:'mira',t:'Grenze. Ab hier sagt man „Doei“ statt „Äddi“.',if:()=>Math.abs(G.player.x-990)<120},
+ {w:'mira',t:'Backstein, so weit man schaut. Eindhoven riecht nach Regen und Kaffee.',if:()=>G.player.x>MOTORWAY.x1},
+ {w:'leo',t:'Hier hat Opa früher seine Ersatzteile gekauft.',if:()=>G.player.x>MOTORWAY.x1&&G.player.car==='fidele'},
+ {w:'mira',t:'Ich hab ein gutes Gefühl bei Valère. Meistens.',if:()=>F().trust>=1},
+ {w:'mira',t:'Ich trau Valère immer noch nicht ganz.',if:()=>F().trust<0},
+ {w:'mira',t:'Glaubst du, Noémie lebt noch?',if:()=>F().noemie},
+ {w:'leo',t:'Wenn ich sie wäre, würde ich auf ein Licht warten.',if:()=>F().noemie},
+ {w:'mira',t:'Du fährst heute irgendwie schön.',if:()=>F().bond>=2},
+ {w:'leo',t:'Hast du Hunger? Ich hab noch die halbe Waffel von heute Mittag.',if:()=>G.playT>600},
+ {w:'mira',t:'Autsch. Fidèle hat schon genug Beulen.',if:()=>G.player.car==='fidele'&&G.hits>0},
+ {w:'mira',t:()=>'Wir haben schon '+G.light+' Funken. Das ist mehr als ein Glas voll.',if:()=>G.light>40},
+ {w:'val',t:'Funk an euch: Nicht trödeln, aber auch nicht hetzen. Der Turm läuft nicht weg.',if:()=>G.mission>=5}];
+/* missions: target is resolved lazily from landmarks. ch: chapter. collect: N more sparks instead of a place. road: remarks on the way, at a fraction of the start distance. */
+const CHAPTERS=['','Belval','Die Altstadt','Die A-Route der Lichter','GLOW'];
 const MISSIONS=[
- {title:'Der Pont des Lumières',text:'Fahrt zur großen Bogenbrücke über das Tal.',target:()=>LM.bridge,r:16,lines:'bruecke',time:19.2},
- {title:'Le Pont Violet',text:'Die kleine Bar mit dem lila Licht, gleich hinter der Brücke.',target:()=>({x:LM.bar.x,z:LM.bar.z}),r:12,lines:'bar',time:21.6},
- {title:'Über dem Grund',text:'Fahrt zur Aussichtsmauer am Rand der Altstadt.',target:()=>LM.view,r:13,lines:'abend',time:22.4},
- {title:'Die A-Route der Lichter',text:'Nehmt die Autobahn Richtung Osten nach Eindhoven.',target:()=>({x:MOTORWAY.x1,z:0}),r:22,lines:'ehv',time:23.6},
- {title:'GLOW: Der Glutplatz',text:'Fahrt zum Glutplatz im Zentrum von Eindhoven.',target:()=>({x:LM.glow.x,z:LM.glow.z0-6}),r:18,lines:'glowStart',time:0.6,event:'glow'},
- {title:'Der Lichtturm',text:'Bringt die Funken zum Lichtturm.',target:()=>({x:LM.licht.x,z:LM.licht.z-42}),r:18,lines:'finale',time:5.9,finale:true}
+ {ch:1,title:'Die Hochöfen',text:'Mira will ein Foto bei den alten Hochöfen machen, wo ihr Vater gearbeitet hat.',target:()=>LM.furnace,r:16,lines:'hochofen',time:18.9,
+  road:[[.6,'mira','Links die Rohre, siehst du? Da sind wir als Kinder drübergeklettert.'],[.25,'leo','Da hinten. Die großen schwarzen Türme.']]},
+ {ch:1,title:'Erste Funken',text:'Sammelt 12 Funken auf den Straßen von Belval.',collect:12,lines:'funken',time:19.1},
+ {ch:2,title:'Der Pont des Lumières',text:'Fahrt zur großen Bogenbrücke über das Tal.',target:()=>LM.bridge,r:16,lines:'bruecke',time:19.6,
+  road:[[.7,'mira','Die Altstadt liegt oben auf dem Felsen. Wie eine Burg.'],[.3,'leo','Gleich kommt die Brücke. Halt die Kamera bereit.']]},
+ {ch:2,title:'Le Pont Violet',text:'Die kleine Bar mit dem lila Licht, gleich hinter der Brücke.',target:()=>({x:LM.bar.x,z:LM.bar.z}),r:12,lines:'bar',time:21.0},
+ {ch:2,title:'Die Kathedrale',text:'Fahrt zur Kathedrale mit den beiden Türmen.',target:()=>LM.cathedral,r:16,lines:'kathedrale',time:21.8,
+  road:[[.5,'mira','Was Valère wohl auf dem Foto hatte?'],[.2,'leo','Da sind die Türme.']]},
+ {ch:2,title:'Über dem Grund',text:'Fahrt zur Aussichtsmauer am Rand der Altstadt.',target:()=>LM.view,r:13,lines:'abend',time:22.4},
+ {ch:3,title:'Die A-Route der Lichter',text:'Nehmt die Autobahn Richtung Osten nach Eindhoven.',target:()=>({x:MOTORWAY.x1,z:0}),r:22,lines:'ehv',time:23.6,
+  road:[[.85,'leo','Erzähl mir was. Irgendwas. Die Autobahn ist so lang.'],[.7,'mira','Als Kind wollte ich Leuchtturmwärterin werden. Ehrlich.'],[.55,'leo','Und jetzt fährst du zu einem Lichtturm. Kindheitstraum mit Umweg.'],[.4,'mira','Was wolltest du werden?'],[.3,'leo','Bäcker. Wie Opa. Morgens um vier Brot ausfahren, wenn die Stadt noch schläft.'],[.15,'mira','Da vorne. Die ersten Backsteinhäuser.']]},
+ {ch:3,title:'Der Bahnhof',text:'Valère wartet am Bahnhof von Eindhoven.',target:()=>LM.station,r:16,lines:'bahnhof',time:.2},
+ {ch:3,title:'Noémies Hausboot',text:'Fahrt zum Kanal. Dort lag Noémies Hausboot.',target:()=>LM.canal,r:18,lines:'kanal',time:.6,
+  road:[[.5,'mira','Ich hab ein komisches Gefühl. Ein gutes, glaube ich.']]},
+ {ch:3,title:'Funken am Kanal',text:'Sammelt 20 Funken für den Lichtturm.',collect:20,lines:'kanalFunken',time:1.0},
+ {ch:4,title:'GLOW: Der Glutplatz',text:'Fahrt zum Glutplatz im Zentrum von Eindhoven.',target:()=>({x:LM.glow.x,z:LM.glow.z0-6}),r:18,lines:'glowStart',time:1.4,event:'glow',
+  road:[[.4,'leo','Der Himmel brennt. Bleib dicht bei mir.']]},
+ {ch:4,title:'Der Lichtturm',text:'Bringt die Funken zum Lichtturm.',target:()=>({x:LM.licht.x,z:LM.licht.z-42}),r:18,lines:'finale',time:5.9,finale:true}
 ];
 
 /* ===== Audio: loop-based engines, natural ambience, reverb, mixer =====
@@ -2320,7 +2467,7 @@ function drawParts(parts,X,Y,Z,yaw,o={}){ const c=Math.cos(yaw), s=Math.sin(yaw)
     if(tag==='spin'){ rx+=spin; if(z<0) ry+=steer; }
     else { y+=-z*pitch+x*roll; rz+=-roll; rx-=pitch; if(tag==='tail') p*=o.brake?2.6:1; if(tag==='head') p*=o.headOn===false?0.05:1; }
     P(m,X+x*c+z*s,Y+y,Z-x*s+z*c,yaw+ry,sx,sy,sz,mat,r,g,b,p,rx,rz,slot); } }
-function carParts(c,lod){ return CCAR[c.car]?cityParts(c.car,c.col|0,!!lod):c.car==='fidele'?VAN_P:SUP_P; }
+function carParts(c,lod){ return CCAR[c.car]?cityParts(c.car,c.col|0,!!lod):c.car==='fidele'?vanPaintParts():SUP_P; }
 function drawCar(c,people,lightsOn){ drawParts(carParts(c),c.x,0,c.z,c.h,{pitch:c.pitch,roll:c.roll,spin:-c.spin,steer:c.steer,brake:c.brake,headOn:lightsOn});
   if(people&&!CCAR[c.car]){ const pp=c.car==='smaragd'?people:(people===PEOPLE_SUP?PEOPLE_VAN:null); if(pp) drawParts(pp,c.x,0,c.z,c.h,{pitch:c.pitch,roll:c.roll}); }
   const fx=-Math.sin(c.h), fz=-Math.cos(c.h); const L=VEH[c.car].half[1]; const k=envCur.lamps;
@@ -2341,7 +2488,8 @@ const AV={ leo:'<img src="assets/leo.jpg" alt="">', mira:'<img src="assets/mira.
  narr:`<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#1a1420"/><circle cx="32" cy="32" r="10" fill="#ffd27a"/><circle cx="32" cy="32" r="18" fill="none" stroke="#ff8a3d" stroke-width="1.5" opacity=".6"/><circle cx="32" cy="32" r="25" fill="none" stroke="#ff8a3d" stroke-width="1" opacity=".3"/></svg>` };
 let dlg={queue:[],cur:null,shown:0,done:null,typing:false};
 function say(lines,done){ dlg.queue=lines.slice(); dlg.done=done; UI.dialog.hidden=false; nextLine(); }
-function nextLine(){ const l=dlg.queue.shift();
+function nextLine(){ let l=dlg.queue.shift(); while(l&&l.if&&!l.if()) l=dlg.queue.shift(); /* conditional lines depend on earlier choices */
+  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]) l.img=SV_OK[l.sv]; }
   if(!l){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); const d=dlg.done; dlg.done=null; dlg.cur=null; d&&d(); return; }
   dlg.cur=l; dlg.shown=0; dlg.typing=true; UI.dlgAv.innerHTML=AV[l.w]||AV.narr; UI.dlgName.textContent=NAMES[l.w]||''; UI.dlgText.className=l.w==='narr'?'narr':''; UI.dlgText.textContent='';
   UI.choices.hidden=true; UI.choices.innerHTML=''; UI.dlgHint.hidden=false;
@@ -2352,7 +2500,11 @@ function tickDialog(dt){ if(!dlg.cur||!dlg.typing) return; dlg.shown=Math.min(dl
   if(dlg.shown>=dlg.cur.t.length){ dlg.typing=false; UI.dlgText.textContent=dlg.cur.t;
     if(dlg.cur.choices){ UI.dlgHint.hidden=true; UI.choices.hidden=false; UI.choices.innerHTML='';
       dlg.cur.choices.forEach((c,i)=>{ const b=document.createElement('button'); b.className=i===0?'btn':'btn ghost'; b.textContent=c.label; b.id='choice'+i;
-        b.onclick=e=>{ e&&e.stopPropagation&&e.stopPropagation(); UI.dialog.hidden=true; UI.photo.classList.remove('show'); dlg.cur=null; dlg.queue=[]; c.fn(); }; UI.choices.appendChild(b); });
+        b.onclick=e=>{ e&&e.stopPropagation&&e.stopPropagation();
+          if(c.fn){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); dlg.cur=null; dlg.queue=[]; c.fn(); return; }
+          /* a choice inside a conversation: remember it, play the answer, then the conversation goes on */
+          const fl=G.flags||(G.flags={}); for(const k in (c.set||{})) fl[k]=(fl[k]||0)+c.set[k];
+          dlg.queue=(c.reply||[]).concat(dlg.queue); dlg.cur=null; nextLine(); }; UI.choices.appendChild(b); });
       setTimeout(()=>{ const f=$('choice0'); f&&f.focus&&f.focus(); },30); } } }
 let barkTimer=0;
 function bark(w,t){ UI.barkAv.innerHTML=AV[w]||AV.narr; UI.barkText.innerHTML=''; const b=document.createElement('b'); b.textContent=NAMES[w]; UI.barkText.appendChild(b); UI.barkText.appendChild(document.createTextNode(t)); UI.bark.classList.add('show'); barkTimer=4.5; }
@@ -2362,13 +2514,24 @@ let toastT=0; function toast(t){ UI.toast.textContent=t; UI.toast.classList.add(
 function fadeTo(v,ms=600){ UI.fade.style.transitionDuration=ms+'ms'; UI.fade.style.opacity=v; return new Promise(r=>setTimeout(r,ms)); }
 function placeAtStart(){ const b=LM.belval; G.player=newCar('fidele',b.x-8,b.z,Math.PI/2); G.parked=newCar('smaragd',b.x+4,b.z-.5,Math.PI/2); G.camYaw=G.player.h; }
 function startGame(){ G.playT=0; G.light=0; G.total=0; G.boosts=0; G.hits=0; for(const s of sparksAll) s.alive=true; LM.lit=false; G.dyn=[]; TRAFFIC.length=0;
-  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
-  say(STORY.prologue.concat(STORY.tut),()=>{ nextMission(); }); }
+  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.flags={}; G.lastCh=0; G.photos=[]; G.paint=0; G.hints={}; G.spotHint={}; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
+  say(STORY.prologue,()=>{ nextMission(); tutStart(); }); }
 function nextMission(){ G.mission++; setTimeout(autosave,500); G.state='drive'; G.camMode='chase'; UI.hud.hidden=false; UI.touch.classList.toggle('on',isTouch);
   const M=MISSIONS[G.mission];
-  if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; toast('Neues Ziel: '+M.title); }
-  if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); }
-  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte und sammelt alle Funken.'; } }
+  if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; toast('Neues Ziel: '+M.title);
+    G.collectBase=G.total; G.collectTgt=null; G.roadDone=0; G.roadD0=0; G.lostT=0; G.lostBest=1e9;
+    { const e=objEye; if(e) e.textContent=M.ch?'Kapitel '+M.ch+' · '+CHAPTERS[M.ch]:'Ziel'; }
+    if(M.ch&&M.ch!==G.lastCh){ G.lastCh=M.ch; showChapter(M.ch); } }
+  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; const e=$('objEye'); if(e) e.textContent='Freie Fahrt'; }
+  if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); } }
+/* big chapter title that fades in and out over the picture */
+function showChapter(n){ let el=$('chapterO'); if(!el){ el=document.createElement('div'); el.id='chapterO'; document.body.appendChild(el); }
+  el.innerHTML='<small>Kapitel '+n+'</small><b>'+CHAPTERS[n]+'</b>'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),3600); }
+/* pick a remark that fits the moment, not one of the last few */
+function pickBark(){ const recent=G.barkRecent||(G.barkRecent=[]); const ok=BARKS.filter(b=>!recent.includes(b)&&(!b.if||b.if())); const fit=ok.filter(b=>b.if); const pool=fit.length&&Math.random()<.75?fit:ok; if(!pool.length) return null;
+  const b=pick(pool); recent.push(b); if(recent.length>8) recent.shift(); return b; }
+/* nearest spark still lying around, for collect missions (the arrow points there) */
+function nearestSpark(pl){ let b=null, bd=1e9; for(const s of sparksAll){ if(!s.alive) continue; const d=(s.x-pl.x)*(s.x-pl.x)+(s.z-pl.z)*(s.z-pl.z); if(d<bd){ bd=d; b=s; } } return b; }
 function reachMission(){ const M=MISSIONS[G.mission]; G.state='talk'; G.camMode='orbit'; Audio_.chime();
   if(M.time!==undefined) G.hour=M.time;
   if(M.event==='glow'){ say(STORY.glowStart,()=>startGlow()); return; }
@@ -2435,7 +2598,7 @@ function update(dt){
   if(G.state==='drive'){
     const [s,th,br]=readInput(); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
-    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); Audio_.slide=pl.slide||0;
+    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
     // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
     // The pops are short (5-30 ms) and sit inside the engine sound, so the flame is short too: 50-100 ms of fire and light, never a long torch.
     // pw is the pop's sound level (1.05-1.35 on a full-throttle upshift, .7 on a downshift); dividing by 1.35 makes the strongest pop 1.
@@ -2461,9 +2624,16 @@ function update(dt){
       if(Math.random()<dt*1.2){ const fx=-Math.sin(pl.h), fz=-Math.cos(pl.h); const g=LM.glow; const lead=clamp(pl.v,4,20)*1.6; const tx=clamp(pl.x+fx*lead+rr(-6,6),g.x0-10,g.x1+10), tz=clamp(pl.z+fz*lead+rr(-6,6),g.z0-10,g.z1+10);
         G.dyn.push({type:'orb',x:tx,z:tz,y:28,vy:-6,r:rr(.9,1.4),alive:true,landed:false,ph:Math.random()*6}); }
       if(G.eventGot>=25||G.eventT<=0) endGlow(); }
-    else { const M=MISSIONS[G.mission]; if(M){ const t=M.target(); if(t&&Math.hypot(t.x-pl.x,t.z-pl.z)<M.r) reachMission(); } }
+    else { const M=MISSIONS[G.mission]; if(M){
+      if(M.collect){ const got=G.total-(G.collectBase|0); setT(UI.objText,'Funken gesammelt: '+Math.min(got,M.collect)+' / '+M.collect+' · der Pfeil zeigt zum nächsten Funken'); if(got>=M.collect) reachMission(); }
+      else { const t=M.target(); const d=t?Math.hypot(t.x-pl.x,t.z-pl.z):1e9;
+        if(t&&d<M.r&&!G.trial) reachMission();
+        else if(t){ if(!G.roadD0) G.roadD0=d; /* remarks on the way, at fixed shares of the distance */
+          const R2=M.road||[]; while(G.roadDone<R2.length&&d<G.roadD0*R2[G.roadDone][0]){ const r=R2[G.roadDone++]; bark(r[1],r[2]); G.barkT=Math.max(G.barkT,20); }
+          /* lost? no progress for 45 s: Mira helps */
+          if(d<G.lostBest-15){ G.lostBest=d; G.lostT=0; } else { G.lostT+=dt; if(G.lostT>45){ G.lostT=0; G.lostBest=d; bark('mira',pick(['Ich glaube, wir haben uns verfahren. Folg dem goldenen Pfeil oben.','Drück mal K, dann sehen wir auf der Karte, wo wir hinmüssen.','Der goldene Lichtstrahl da hinten, das ist unser Ziel.'])); G.barkT=Math.max(G.barkT,20); } } } } } }
     G.routeT=(G.routeT||0)-dt; if(G.routeT<=0){ G.routeT=.7; const t=currentTarget(); G.route=t?findRoute(pl.x,pl.z,t.x,t.z):[]; }
-    G.barkT-=dt; if(G.barkT<=0){ G.barkT=rr(35,60); const b=pick(BARKS_FREE); bark(b[0],b[1]); }
+    G.barkT-=dt; if(G.barkT<=0){ G.barkT=rr(30,50); const b=pickBark(); if(b) bark(b.w,typeof b.t==='function'?b.t():b.t); }
     const mood=pl.x>MOTORWAY.x1?2:pl.x>MOTORWAY.x0?3:pl.z>200?0:1; if(mood!==G.regionMood){ G.regionMood=mood; Audio_.setMood(mood); }
     Audio_.updateCar(pl.car,pl.v,th,br,true,dt); Audio_.ambience(G.hour,envCur.rain||0,(pl.x>MOTORWAY.x0&&pl.x<MOTORWAY.x1)?'motorway':'city');
     G.saveT=(G.saveT||0)+dt; if(G.saveT>60){ G.saveT=0; autosave(); }
@@ -2480,7 +2650,9 @@ function updateHUD(){ const pl=G.player; setT(UI.lightN,G.light); setT(UI.speedN
   if(t){ const dx=t.x-pl.x, dz=t.z-pl.z; setT(UI.objDist,Math.round(Math.hypot(dx,dz))+' m'); const ang=Math.atan2(dx,-dz)+pl.h; UI.objArrow.style.transform='rotate('+ang+'rad)'; UI.objArrow.hidden=false; }
   else { setT(UI.objDist,G.total+' / '+sparksAll.length+' Funken'); UI.objArrow.hidden=true; }
   if(((updateHUD.n=(updateHUD.n|0)+1)&1)||!isTouch) drawMinimap(); }
-function currentTarget(){ if(G.event==='glow') return LM.glow; const M=MISSIONS[G.mission]; return M?M.target():null; }
+function currentTarget(){ if(G.event==='glow') return LM.glow; if(G.trial) return G.trial.def.to(); const M=MISSIONS[G.mission]; if(!M) return null;
+  if(M.collect){ const pl=G.player; if(pl&&(!G.collectTgt||!G.collectTgt.alive||(G.collectT=(G.collectT|0)+1)%60===0)) G.collectTgt=nearestSpark(pl); return G.collectTgt; }
+  return M.target(); }
 
 // ---------- minimap ----------
 let mapImg=null; const MAPS=.42, MAPB={x0:-540,z0:-540,x1:2360,z1:540};
@@ -2501,7 +2673,7 @@ function drawMinimap(){ const c=UI.mini; if(!c||!c.getContext||!mapImg) return; 
   g.translate(W/2,H/2); g.rotate(ph); g.scale(z,z); g.drawImage(mapImg,-(px-MAPB.x0)*MAPS,-(pz-MAPB.z0)*MAPS);
   const t=currentTarget(); if(t){ const tq=rel(t.x,t.z); if(G.route&&G.route.length){ g.strokeStyle='rgba(255,210,122,.9)'; g.lineWidth=3/z; g.beginPath(); g.moveTo(0,0); for(const n of G.route){ const q=rel(n.x,n.z); g.lineTo(q[0],q[1]); } g.lineTo(tq[0],tq[1]); g.stroke(); }
     g.fillStyle='#ffd27a'; g.beginPath(); g.arc(tq[0],tq[1],6/z,0,7); g.fill(); }
-  if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
+  drawPhotoSpots(g,rel,z); drawTrialSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
   g.restore(); g.fillStyle='#ffd27a'; g.beginPath(); g.moveTo(W/2,H/2-8); g.lineTo(W/2-5,H/2+6); g.lineTo(W/2+5,H/2+6); g.closePath(); g.fill(); }
 function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getContext('2d'); const W=c.width=Math.min(1100,innerWidth-32), H=c.height=Math.round(W*(MAPB.z1-MAPB.z0)/(MAPB.x1-MAPB.x0));
   g.drawImage(mapImg,0,0,W,H); const s=W/(MAPB.x1-MAPB.x0), pl=G.player, XZ=(x,z)=>{ const q=wpt(x,z); return [(q[0]-MAPB.x0)*s,(q[1]-MAPB.z0)*s]; }; const pq=XZ(pl.x,pl.z);
@@ -2579,8 +2751,8 @@ function buildFrame(){
     P(MESHIDX.head,c.x+lx*cs+lz*sn,1.2,c.z-lx*sn+lz*cs,c.h,.19,.23,.21,MAT.SKIN,...c.look.skin,0); P(MESHIDX.head,c.x+lx*cs+(lz+.02)*sn,1.28,c.z-lx*sn+(lz+.02)*cs,c.h,.21,.14,.23,MAT.STD+.85,...c.look.hair,0); P(MESHIDX.rbox,c.x+lx*cs+(lz+.05)*sn,.88,c.z-lx*sn+(lz+.05)*cs,c.h,.42,.42,.24,MAT.STD+.9,...c.look.top,0); } }
   drawHumans(cam.pos[0],cam.pos[2]);
   if(G.boostT>0){ Lt(pl.x,1.5,pl.z,30,22,10,10); for(let i=0;i<3;i++) P(MESHIDX.sphLo,pl.x+rr(-1,1),rr(.4,2.2),pl.z+rr(-1,1),0,.12,.12,rr(.6,1.6),MAT.EMI,1,.8,.4,10); }
-  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&M?M.target():null;
-  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,M.r*1.4,.04,M.r*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
+  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl);
+  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,tgR*1.4,.04,tgR*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
     if(o.type==='spark'){ const y=o.y+Math.sin(t*3+o.ph)*.18; P(MESHIDX.sph,o.x,y,o.z,0,.36,.36,.36,MAT.EMI,1,.78,.35,14); }
     else if(o.type==='orb'){ P(MESHIDX.sph,o.x,o.y,o.z,t*.3+o.ph,o.r*2,o.r*2,o.r*2,MAT.LAVA,1,1,1,1.0); Lt(o.x,o.y+.5,o.z,110,38,8,o.landed?18:24);
@@ -2649,6 +2821,113 @@ async function renderNow(snapCb){ buildFrame(); const pl=G.player||{x:0,z:0}; co
   renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),snapCb||null);
   await R.device.queue.onSubmittedWorkDone(); }
 
+/* ===== Side quests, rewards, learning by playing =====
+   - Miras Fotoplätze: 8 Orte in beiden Städten. Anhalten = Foto fürs Album.
+   - Lackierungen für Fidèle: freigeschaltet durch Fotos (L oder Pausemenü zum Wechseln).
+   - Steuerung lernen beim Fahren: kleine Aufgaben statt Texttafel. */
+const XY=(city,i,j)=>({x:CITY[city].cx+i*OW.P,z:CITY[city].cz+j*OW.P});
+const PHOTO_SPOTS=[
+ {id:'kirchberg',name:'Die Glastürme',at:()=>XY('lux',3,-2),w:'mira',t:'Glas, so weit man schaut. Hier spiegelt sich sogar die Dunkelheit.'},
+ {id:'park',name:'Der Stadtpark',at:()=>XY('lux',1,1),w:'mira',t:'Mein Vater hat mir hier Fahrradfahren beigebracht. Halt kurz, ich will die Bäume.'},
+ {id:'west',name:'Das Westviertel',at:()=>XY('lux',-4,0),w:'leo',t:'Hier hat Opa sein erstes Brot verkauft. Mach ein Foto, für ihn.'},
+ {id:'gasse',name:'Die Altstadtgasse',at:()=>XY('lux',-1,-1),w:'mira',t:'Kopfsteinpflaster und gelbes Licht. Das ist Luxemburg, wie ich es liebe.'},
+ {id:'grenze',name:'Die Grenze',at:()=>({x:990,z:0}),w:'mira',t:'Ein Foto genau auf der Grenze. Ein Bein in jedem Land.'},
+ {id:'ufo',name:'Das UFO',at:()=>LM.ufo?{x:LM.ufo.x,z:LM.ufo.z-42}:XY('ehv',2,2),w:'leo',t:'Ist das gelandet oder war das schon immer hier?'},
+ {id:'strijp',name:'Die alten Fabrikhallen',at:()=>XY('ehv',-3,-2),w:'mira',t:'Hier haben sie früher Glühbirnen gebaut. Passt irgendwie, oder?'},
+ {id:'ehvpark',name:'Der Park am Stadtrand',at:()=>XY('ehv',2,-3),w:'mira',t:'Endlich mal Grün. Bleib stehen, das Licht zwischen den Bäumen ist perfekt.'}];
+const PAINTS=[
+ {name:'Fidèle-Weiß',col:null,need:0},
+ {name:'Belval-Rost',col:[.42,.16,.08],need:2},
+ {name:'Pont-Violet-Lila',col:[.22,.07,.32],need:4},
+ {name:'Mitternachtsblau',col:[.04,.07,.2],need:6},
+ {name:'Lichtturm-Gold',col:[.62,.44,.14],need:8},
+ {name:'Rennschwarz',col:[.02,.02,.025],need:0,gold:3}];
+let VAN_PAINT=[];
+function buildPaints(){ const w=BMAT.paint_white[1]; VAN_PAINT=PAINTS.map(p=>!p.col?VAN_P:VAN_P.map(q=>(q[8]===w[0]&&q[9]===w[1]&&q[10]===w[2])?Object.assign(q.slice(),{8:p.col[0],9:p.col[1],10:p.col[2]}):q)); }
+function vanPaintParts(){ return VAN_PAINT[G.paint|0]||VAN_P; }
+function photosTaken(){ return (G.photos||(G.photos=[])).length; }
+function paintUnlocked(k){ return photosTaken()>=PAINTS[k].need&&trialMedals().gold>=(PAINTS[k].gold||0); }
+function cyclePaint(){ if(G.state!=='drive'&&G.state!=='pause') return; const n=PAINTS.length; let k=G.paint|0;
+  for(let s=1;s<=n;s++){ const c=(k+s)%n; if(paintUnlocked(c)){ k=c; break; } }
+  if(k===(G.paint|0)){ toast('Noch keine weitere Lackierung. Macht Fotos an Miras Fotoplätzen.'); return; }
+  G.paint=k; toast('Fidèle trägt jetzt: '+PAINTS[k].name); Audio_.chime(); updatePaintBtn(); }
+function updatePaintBtn(){ const b=$('btnPaint'); if(b) b.textContent='Lackierung: '+PAINTS[G.paint|0].name; }
+/* called every frame while driving */
+function updatePhotos(dt,pl){ const got=G.photos||(G.photos=[]);
+  for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const d=Math.hypot(p.x-pl.x,p.z-pl.z);
+    if(d<55&&!(G.spotHint||(G.spotHint={}))[s.id]){ G.spotHint[s.id]=1; toast('📷 Fotoplatz in der Nähe: '+s.name+'. Kurz anhalten.'); }
+    if(d<14&&Math.abs(pl.v)<2.5){ got.push(s.id); takeSnap(s.id); setTimeout(()=>{ G.flash=.7; },120); Audio_.chime(); bark(s.w,s.t); G.barkT=Math.max(G.barkT,15);
+      const n=got.length; setTimeout(()=>{ toast('📷 Foto '+n+' von '+PHOTO_SPOTS.length+': '+s.name); },1200);
+      const un=PAINTS.find(q=>q.need===n&&!q.gold); if(un) setTimeout(()=>{ toast('Neue Lackierung für Fidèle: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')); Audio_.chime(); },3600);
+      if(n===PHOTO_SPOTS.length) setTimeout(()=>bark('mira','Alle Fotos! Das Album ist voll. Das ist das schönste Geschenk, Léo.'),7000);
+      setTimeout(autosave,500); } } }
+function drawPhotoSpots(g,rel,z){ const got=G.photos||[]; for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const q=rel(p.x,p.z);
+  g.fillStyle='#7fd0ff'; g.beginPath(); g.arc(q[0],q[1],4.5/z,0,7); g.fill(); g.strokeStyle='#0b2a3a'; g.lineWidth=1.5/z; g.stroke(); } }
+/* ---------- learning by playing ---------- */
+const TUT=[
+ {t:()=>isTouch?'Halte die Gas-Taste rechts unten gedrückt':'Gas geben: W oder ↑ gedrückt halten',ok:(th,br,s,pl)=>pl.v>6},
+ {t:()=>isTouch?'Lenken: die Pfeiltasten links unten':'Lenken: A und D oder ← und →',ok:(th,br,s)=>Math.abs(s)>.5,hold:.6},
+ {t:()=>isTouch?'Bremsen: die Bremstaste rechts unten':'Bremsen: S oder ↓',ok:(th,br)=>br>0},
+ {t:()=>'Folge dem goldenen Pfeil oben links und dem Lichtstrahl. Die Linie auf der Karte zeigt den Weg.',time:7}];
+function tutStart(){ G.tut=0; G.tutT=0; showTut(); }
+function showTut(){ let el=$('tutBox'); if(!el){ el=document.createElement('div'); el.id='tutBox'; document.body.appendChild(el); }
+  const s=TUT[G.tut]; if(!s){ el.classList.remove('show'); return; } el.innerHTML='<small>Steuerung '+(G.tut+1)+' / '+TUT.length+'</small>'+s.t(); el.classList.add('show'); }
+function updateTut(dt,pl,th,br,s){ if(G.tut===undefined||G.tut<0||G.tut>=TUT.length) return; const st=TUT[G.tut];
+  let ok=false; if(st.time){ G.tutT+=dt; ok=G.tutT>st.time; } else if(st.ok(th,br,s,pl)){ G.tutT+=dt; ok=G.tutT>=(st.hold||.25); } else G.tutT=0;
+  if(ok){ G.tut++; G.tutT=0; Audio_.pickup(2); showTut(); if(G.tut>=TUT.length){ G.tut=-1; G.tipBoost=0; } } }
+/* one-time hints when something becomes possible */
+function updateHints(pl){ if(G.state!=='drive'||G.tut>=0&&G.tut<TUT.length) return; const H=G.hints||(G.hints={});
+  if(!H.boost&&G.light>=5){ H.boost=1; toast(isTouch?'5 Funken! Tippe LICHT für einen Lichtstoß':'5 Funken! Leertaste = Lichtstoß'); }
+  else if(!H.map&&G.mission>=2){ H.map=1; toast(isTouch?'Tipp: ⌖ oben zeigt die große Karte':'Tipp: K zeigt die große Karte mit beiden Städten'); }
+  else if(!H.photo&&G.mission>=1&&photosTaken()===0&&G.playT>240){ H.photo=1; toast('Tipp: Blaue Punkte auf der Karte sind Miras Fotoplätze. Dort gibt es Belohnungen.'); } }
+
+/* ---------- photo snapshots for the album: the real picture on screen at that moment ---------- */
+G.photoImg=G.photoImg||{};
+function loadPhotoImgs(){ for(const s of PHOTO_SPOTS){ try{ const v=localStorage.getItem('ldr_photo_'+s.id); if(v) G.photoImg[s.id]=v; }catch(e){} } }
+function takeSnap(id){ try{ renderNow(d=>{ try{ const cv=document.createElement('canvas'); cv.width=d.w; cv.height=d.h; const cx=cv.getContext('2d'); const im=cx.createImageData(d.w,d.h); const bgra=/^bgra/.test(d.fmt||'');
+    for(let y=0;y<d.h;y++){ const ro=y*d.bpr, wo=y*d.w*4; for(let x=0;x<d.w;x++){ const i=ro+x*4, o=wo+x*4; im.data[o]=d.data[i+(bgra?2:0)]; im.data[o+1]=d.data[i+1]; im.data[o+2]=d.data[i+(bgra?0:2)]; im.data[o+3]=255; } }
+    cx.putImageData(im,0,0); const sm=document.createElement('canvas'); sm.width=360; sm.height=Math.round(360*d.h/d.w); sm.getContext('2d').drawImage(cv,0,0,sm.width,sm.height);
+    const url=sm.toDataURL('image/jpeg',.72); G.photoImg[id]=url; try{ localStorage.setItem('ldr_photo_'+id,url); }catch(e){} }catch(e){ console.warn('snap',e); } }); }catch(e){} }
+/* ---------- album and progress in the pause menu ---------- */
+function renderAlbum(){ let w=$('pauseAlbum'); const card=document.querySelector('#pauseO .card'); if(!card) return;
+  if(!w){ w=document.createElement('div'); w.id='pauseAlbum'; card.insertBefore(w,card.querySelector('.row')); }
+  const M=MISSIONS[G.mission], ch=M?M.ch:4, got=G.photos||[], gold=trialMedals().gold, nPaint=PAINTS.filter((p,k)=>paintUnlocked(k)).length;
+  let h='<div class="prog"><div><b>'+(M?'Kapitel '+ch+' von 4':'Freie Fahrt')+'</b><small>'+(M?CHAPTERS[ch]:'Geschichte beendet')+'</small></div><div><b>'+got.length+' / '+PHOTO_SPOTS.length+'</b><small>Fotos</small></div><div><b>'+nPaint+' / '+PAINTS.length+'</b><small>Lackierungen</small></div><div><b>'+trialMedals().all+' / '+TRIALS.length+'</b><small>Zeitfahrten ('+gold+' Gold)</small></div><div><b>'+G.total+'</b><small>Funken gesammelt</small></div></div>';
+  h+='<div class="eyebrow" style="margin:14px 0 8px;color:var(--gold)">Miras Album</div><div class="album mini">';
+  for(const s of PHOTO_SPOTS){ const ok=got.includes(s.id), img=ok&&G.photoImg[s.id];
+    h+='<figure class="polaroid'+(ok?'':' todo')+'">'+(img?'<img src="'+img+'" alt="">':'<div class="ph">'+(ok?'📷':'?')+'</div>')+'<span>'+(ok?s.name:'noch offen')+'</span></figure>'; }
+  w.innerHTML=h+'</div>'; }
+/* ---------- time trials: replay value after chapter 1 ---------- */
+const TRIALS=[
+ {id:'belval',name:'Hochofen-Sprint',from:()=>LM.belval&&{x:LM.belval.x+30,z:LM.belval.z},to:()=>LM.furnace},
+ {id:'altstadt',name:'Altstadt-Kurven',from:()=>LM.bar,to:()=>LM.cathedral},
+ {id:'autobahn',name:'A-Route Vollgas',from:()=>({x:MOTORWAY.x0+30,z:4}),to:()=>({x:MOTORWAY.x1-30,z:4})},
+ {id:'backstein',name:'Backstein-Rallye',from:()=>LM.station,to:()=>LM.licht&&{x:LM.licht.x,z:LM.licht.z-42}}];
+function trialBest(){ try{ return JSON.parse(localStorage.getItem('ldr_trials')||'{}'); }catch(e){ return {}; } }
+function trialMedals(){ const b=trialBest(); let gold=0, all=0; for(const t of TRIALS){ const r=b[t.id]; if(r&&r.medal){ all++; if(r.medal==='Gold') gold++; } } return {gold,all}; }
+function routeLen(a,b){ const r=findRoute(a.x,a.z,b.x,b.z)||[]; let L=0, p=a; for(const n of r){ L+=Math.hypot(n.x-p.x,n.z-p.z); p=n; } return L+Math.hypot(b.x-p.x,b.z-p.z); }
+function trialsOpen(){ return G.mission>=2&&!G.event; }
+function updateTrials(dt,pl){
+  if(G.trial){ const T=G.trial; T.t+=dt; if(T.t<0){ pl.v=0; setT(UI.objText,'Start in '+Math.ceil(-T.t)+' …'); return; } const to=T.def.to(); const d=Math.hypot(to.x-pl.x,to.z-pl.z);
+    setT(UI.objText,'Zeit: '+T.t.toFixed(1)+' s · Gold unter '+T.gold.toFixed(0)+' s · noch '+Math.round(d)+' m');
+    if(d<14){ const medal=T.t<=T.gold?'Gold':T.t<=T.silver?'Silber':T.t<=T.bronze?'Bronze':''; const b=trialBest(), old=b[T.def.id]; let rec=false;
+      if(!old||T.t<old.t){ b[T.def.id]={t:+T.t.toFixed(2),medal:medal||(old&&old.medal)||''}; if(old&&old.medal&&medal&&['Bronze','Silber','Gold'].indexOf(old.medal)>['Bronze','Silber','Gold'].indexOf(medal)) b[T.def.id].medal=old.medal; rec=!!old; try{ localStorage.setItem('ldr_trials',JSON.stringify(b)); }catch(e){} }
+      toast((medal?'🏅 '+medal+'! ':'Ziel! ')+T.def.name+': '+T.t.toFixed(1)+' s'+(rec?' · neuer Rekord':''));
+      bark(medal==='Gold'?'mira':'leo',medal==='Gold'?'Gold! Léo, du fährst wie Opa mit Lieferverspätung.':medal?'Nicht schlecht. Aber da geht noch was.':'Zu langsam. Noch mal?'); G.barkT=Math.max(G.barkT,15); Audio_.chime();
+      const un=PAINTS.find(q=>q.gold&&q.gold===trialMedals().gold&&medal==='Gold'); if(un) setTimeout(()=>toast('Neue Lackierung: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')),3000);
+      endTrial(); }
+    else if(T.t>T.bronze*2){ toast('Zeitfahrt abgebrochen. Probiert es noch einmal.'); endTrial(); }
+    return; }
+  if(!trialsOpen()) return;
+  for(const T of TRIALS){ const f=T.from(); if(!f) continue; const d=Math.hypot(f.x-pl.x,f.z-pl.z);
+    if(d<60&&!(G.trialHint||(G.trialHint={}))[T.id]){ G.trialHint[T.id]=1; toast('🏁 Zeitfahrt „'+T.name+'“: im grünen Kreis anhalten zum Starten'); }
+    if(d<7&&Math.abs(pl.v)<1.5&&!(G.trialCool>0)){ const to=T.to(); if(!to) continue; const L=routeLen(f,to);
+      G.trial={def:T,t:-3,gold:L/19,silver:L/15,bronze:L/11}; toast('🏁 '+T.name+' · 3 … 2 … 1 … los!'); Audio_.chime(); UI.objTitle.textContent='Zeitfahrt: '+T.name; break; } }
+  G.trialCool=Math.max(0,(G.trialCool||0)-dt); }
+function endTrial(){ G.trial=null; G.trialCool=8; const M=MISSIONS[G.mission]; if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; } else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; } }
+function drawTrialMarkers(t,pl){ if(G.trial||!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; if(Math.hypot(f.x-pl.x,f.z-pl.z)>380) continue; const p=.7+.3*Math.sin(t*2.5);
+  P(MESHIDX.cylY,f.x,.15,f.z,0,10,.05,10,MAT.EMI,.3,1,.55,.9*p); P(MESHIDX.cylY,f.x,18,f.z,0,.9,36,.9,MAT.EMI,.3,1,.55,.8*p); } }
+function drawTrialSpots(g,rel,z){ if(!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; const q=rel(f.x,f.z); g.fillStyle='#5dff9a'; g.fillRect(q[0]-4/z,q[1]-4/z,8/z,8/z); } }
 /* ===== Settings, key bindings, save games, options menu ===== */
 const PRESETS={
  niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8},
@@ -2669,12 +2948,16 @@ const SET_VER=3; // raise to discard stored graphics values after a change that 
 function loadSettings(){ let s=null, old=null; try{ s=localStorage.getItem('ldr_settings'); }catch(e){} if(s){ try{ old=JSON.parse(s); }catch(e){ old=null; } }
   const stale=!old||old.ver!==SET_VER; if(old){ if(stale) delete old.gfx; try{ SET=deepMerge(JSON.parse(JSON.stringify(DEFAULTS)),old); }catch(e){} }
   if(stale&&typeof isTouch!=='undefined'&&isTouch){ const p=phoneClass(); SET.gfx.preset=p; Object.assign(SET.gfx,PRESETS[p]); }
+  else if(stale&&oldDesktopGpu()){ SET.gfx.preset='mittel'; Object.assign(SET.gfx,PRESETS.mittel); }
   SET.ver=SET_VER; if(stale&&old) saveSettings(); }
 /* Device class without UA sniffing: touch + high-DPR small screen + enough RAM/cores + a known flagship GPU family from the WebGPU adapter. Anything unknown stays on 'mittel'. */
 function phoneClass(){ const dpr=window.devicePixelRatio||1, small=Math.min(screen.width,screen.height)<=480, mem=navigator.deviceMemory||4, cores=navigator.hardwareConcurrency||4;
   const i=(typeof R!=='undefined'&&R.adapterInfo)||{}, gpu=((i.vendor||'')+' '+(i.architecture||'')+' '+(i.description||'')).toLowerCase();
   const flagship=/adreno[- ]?[678]|valhall|5th-gen|immortalis|xclipse/.test(gpu);
   return (small&&dpr>=2.5&&mem>=4&&cores>=8&&flagship)?'handy':'mittel'; } // unknown GPUs start on 'mittel'; the rescue ladder and the governor adjust from there
+/* Older desktop/laptop chips (e.g. GeForce GT 750M = Kepler, ~2013) run 'hoch' at ~33 fps but 'mittel' at ~48 fps: start them on 'mittel'. */
+function oldDesktopGpu(){ const i=(typeof R!=='undefined'&&R.adapterInfo)||{}, gpu=((i.vendor||'')+' '+(i.architecture||'')+' '+(i.description||'')).toLowerCase();
+  return !!((typeof R!=='undefined'&&R.fallback)||/fermi|kepler|maxwell|gen-?[4-9]\b|gcn-?[12]\b|terascale/.test(gpu)); }
 function saveSettings(){ try{ localStorage.setItem('ldr_settings',JSON.stringify(SET)); }catch(e){} }
 function keyFor(action){ return SET.ctl.keys[action]; }
 function actionOfKey(k){ for(const a in SET.ctl.keys) if(SET.ctl.keys[a]===k) return a; return null; }
@@ -2693,9 +2976,9 @@ function applySettings(){
 // ---------- save games ----------
 const SLOTS=['auto','1','2','3'];
 function snapshot(){ const pl=G.player; let bits=''; for(let i=0;i<sparksAll.length;i+=6){ let v=0; for(let k=0;k<6;k++) if(sparksAll[i+k]&&!sparksAll[i+k].alive) v|=1<<k; bits+=String.fromCharCode(48+v); }
-  return {v:1,pt:Math.round(G.playT||0),date:Date.now(),mission:G.mission,light:G.light,total:G.total,boosts:G.boosts,hits:G.hits,hour:G.hour,lit:!!LM.lit,
+  return {v:2,flags:G.flags||{},photos:G.photos||[],paint:G.paint|0,hints:G.hints||{},pt:Math.round(G.playT||0),date:Date.now(),mission:G.mission,light:G.light,total:G.total,boosts:G.boosts,hits:G.hits,hour:G.hour,lit:!!LM.lit,
     car:pl.car,col:pl.col|0,x:pl.x,z:pl.z,h:pl.h,parked:G.parked?{car:G.parked.car,x:G.parked.x,z:G.parked.z,h:G.parked.h}:null,sparks:bits}; }
-function restore(s){ if(!s||s.v!==1) return false; G.playT=s.pt||0; G.light=s.light; G.total=s.total; G.boosts=s.boosts||0; G.hits=s.hits||0; G.hour=s.hour; LM.lit=!!s.lit; G.event=null; G.dyn=[]; TRAFFIC.length=0;
+function restore(s){ if(!s||(s.v!==1&&s.v!==2)) return false; if(s.v===1) s=Object.assign({},s,{mission:s.mission<0?s.mission:([2,3,5,6,10,11][s.mission]??MISSIONS.length)}); /* old saves had 6 missions */ G.flags=Object.assign({},s.flags||{}); G.lastCh=0; G.photos=(s.photos||[]).slice(); G.paint=s.paint|0; G.hints=Object.assign({},s.hints||{}); G.spotHint={}; G.tut=-1; G.playT=s.pt||0; G.light=s.light; G.total=s.total; G.boosts=s.boosts||0; G.hits=s.hits||0; G.hour=s.hour; LM.lit=!!s.lit; G.event=null; G.dyn=[]; TRAFFIC.length=0;
   for(let i=0;i<sparksAll.length;i++){ const c=s.sparks.charCodeAt(Math.floor(i/6))-48; sparksAll[i].alive=!(c>=0&&(c>>(i%6))&1); }
   G.player=newCar(s.car,s.x,s.z,s.h,s.col|0); G.parked=s.parked?newCar(s.parked.car,s.parked.x,s.parked.z,s.parked.h):null; G.camYaw=s.h;
   G.mission=s.mission-1; nextMission(); return true; }
@@ -2825,7 +3108,8 @@ function initUI(){
     if(a==='options') openOptions();
     if(a==='pause'||(k==='escape'&&G.state!=='map')) togglePause();
     if(k==='escape'&&G.state==='map') toggleMap();
-    if(k==='m'&&!a) toggleMute(); });
+    if(k==='m'&&!a) toggleMute();
+    if(k==='l'&&!a&&!e.repeat) cyclePaint(); });
   addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
   const hold=(el,set)=>{ if(!el) return; const on=e=>{ e.preventDefault(); try{ el.setPointerCapture(e.pointerId); }catch(_){} set(true); el.classList.add('down'); }, off=e=>{ e.preventDefault(); set(false); el.classList.remove('down'); };
     el.addEventListener('pointerdown',on); el.addEventListener('pointerup',off); el.addEventListener('pointercancel',off); el.addEventListener('pointerleave',off); };
@@ -2838,7 +3122,7 @@ function initUI(){
   // a tap or click anywhere on the picture also continues the conversation (not only on the text box)
   $('gfx').addEventListener('pointerup',()=>{ if(!UI.dialog.hidden&&G.state==='talk') advance(); });
   $('dlgSkip').addEventListener('click',e=>{ e.stopPropagation(); skipDialog(); });
-  $('btnMute').onclick=toggleMute; $('btnOptTitle').onclick=()=>openOptions('title'); $('btnOptPause').onclick=()=>openOptions('pause'); $('optClose').onclick=()=>closeOptions();
+  $('btnPaint').onclick=()=>cyclePaint(); $('btnMute').onclick=toggleMute; $('btnOptTitle').onclick=()=>openOptions('title'); $('btnOptPause').onclick=()=>openOptions('pause'); $('optClose').onclick=()=>closeOptions();
   document.querySelectorAll('#optTabs button').forEach(b=>b.onclick=()=>{ optTab=b.dataset.tab; rebinding=null; renderOptions(); });
   $('btnContinue').onclick=()=>{ if(!G.ready) return; const s=readSlot('auto'); let ok=false; try{ ok=!!s&&restore(s); }catch(e){ showErr(e); }
     if(ok){ $('title').hidden=true; toast('Weiter, wo ihr aufgehört habt'); } else { toast('Der Spielstand ließ sich nicht laden. Ein neues Spiel beginnt.'); $('title').hidden=true; try{ startGame(); }catch(e){ $('title').hidden=false; showErr(e); return; } }
@@ -2870,7 +3154,7 @@ let wakeL=null; function keepAwake(){ try{ if(isTouch&&navigator.wakeLock&&!docu
 function goImmersive(){ if(!isTouch) return; try{ const d=document.documentElement, p=d.requestFullscreen&&d.requestFullscreen({navigationUI:'hide'});
     if(p&&p.then) p.then(()=>{ try{ screen.orientation.lock('landscape').catch(()=>{}); }catch(_){} }).catch(()=>{}); }catch(_){} keepAwake(); }
 function toggleMute(){ SET.snd.mute=!SET.snd.mute; saveSettings(); Audio_.setMuted(SET.snd.mute); $('btnMute').textContent=SET.snd.mute?'✕':'♪'; }
-function togglePause(){ if(G.state==='drive'){ G.state='pause'; $('pauseO').hidden=false; UI.bark.classList.remove('show'); Audio_.setEngine(0,false); }
+function togglePause(){ if(G.state==='drive'){ G.state='pause'; $('pauseO').hidden=false; try{ renderAlbum(); updatePaintBtn(); }catch(e){ console.warn(e); } UI.bark.classList.remove('show'); Audio_.setEngine(0,false); }
   else if(G.state==='pause'){ G.state='drive'; $('pauseO').hidden=true; Audio_.resume(); } }
 function toggleMap(){ if(G.state==='drive'){ G.state='map'; UI.mapO.hidden=false; drawBigMap(); } else if(G.state==='map'){ G.state='drive'; UI.mapO.hidden=true; } }
 
@@ -2880,7 +3164,7 @@ function toggleMap(){ if(G.state==='drive'){ G.state='map'; UI.mapO.hidden=false
   let tipN=(Math.random()*TIPS.length)|0; const showTip=()=>{ const el=$('ldTip'); if(el) el.innerHTML=TIPS[tipN++%TIPS.length]; }; showTip(); const tipT=setInterval(showTip,3800);
   const step=async(t,pct)=>{ $('btnStart').textContent=t; const st=$('ldStep'); if(st){ st.textContent=t; $('ldBar').style.width=pct+'%'; $('ldPct').textContent=pct+' %'; $('ldBarWrap').setAttribute('aria-valuenow',pct); } await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); };
   for(const id of lockBtns){ const b=$(id); if(b) b.disabled=true; }
-  try{ initUI(); await step('Grafik wird gestartet …',8); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30); initModels(); await step('Die Städte werden gebaut …',48); buildWorld({lamp:[1,.72,.42]}); genCafes(); await step('Karte wird gezeichnet …',86); buildMapImage();
+  try{ initUI(); loadStreetview(); await step('Grafik wird gestartet …',8); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30); initModels(); buildPaints(); updatePaintBtn(); loadPhotoImgs(); await step('Die Städte werden gebaut …',48); buildWorld({lamp:[1,.72,.42]}); genCafes(); await step('Karte wird gezeichnet …',86); buildMapImage();
     R.scale=SET.gfx.scale*Math.min(window.devicePixelRatio||1,SET.gfx.dprCap||1.5); applySettings();
     if(R.fallback&&!window.__manual) setTimeout(()=>{ if(!window.__manual) toast('Hinweis: Dein Browser rechnet die Grafik ohne Grafikchip. Das Spiel passt sich an, bleibt aber langsamer.'); },2500);
     placeAtStart(); G.state='title'; G.camMode='orbit'; G.hour=18.6; await step('Bereit',100); requestAnimationFrame(t=>{ last=t; frame(t); });
