@@ -78,3 +78,6 @@ __pycache__/
 
 # Unreal-Export (ZIP)
 Luxembourg1998/unreal_export_zip/
+
+# Street-View-Bilder: nur lokal auf Gilles' PC, nie hochladen
+games/lichter-der-reise/assets/local/

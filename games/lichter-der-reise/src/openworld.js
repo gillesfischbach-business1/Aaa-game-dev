@@ -241,7 +241,7 @@ function genCanal(){ const C=CANAL, cx=(C.x0+C.x1)/2, cz=(C.z0+C.z1)/2, L=C.x1-C
   S('box',cx,C.water-1.5,cz,L,1,C.z1-C.z0,MAT.STONE,[.2,.2,.2]); S('box',cx,C.water,cz,L,.1,C.z1-C.z0,MAT.WATER,[.03,.07,.07]); mapRect('water',C.x0,C.z0,C.x1,C.z1);
   for(const z of [C.z0,C.z1]){ S('box',cx,C.water/2-.5,z+(z===C.z0?-.6:.6),L,-C.water+1,1.2,MAT.STONE,[.45,.32,.26]); }
   for(const x of [C.x0,C.x1]) S('box',x,C.water/2-.5,cz,1.2,-C.water+1,C.z1-C.z0,MAT.STONE,[.45,.32,.26]);
-  const bx=EHV_BRIDGES.map(i=>CITY.ehv.cx+i*OW.P);
+  const bx=EHV_BRIDGES.map(i=>CITY.ehv.cx+i*OW.P); LM.canal={x:CITY.ehv.cx,z:cz};
   for(const z of [C.z0-.5,C.z1+.5]){ let x=C.x0; for(const b of bx.concat([C.x1+7])){ const g0=b-7, g1=b+7; if(g0>x){ S('box',(x+Math.min(g0,C.x1))/2,.55,z,Math.min(g0,C.x1)-x,1.1,.25,MAT.STD+.4,[.1,.1,.12],.7); addCol(x,z-.3,Math.min(g0,C.x1),z+.3); } x=g1; } }
   for(const b of bx){ S('box',b,-.4,cz,12,.8,C.z1-C.z0+2,MAT.STONE,[.5,.4,.32]); for(const dx of [-6.4,6.4]){ S('box',b+dx,.55,cz,.3,1.1,C.z1-C.z0,MAT.STD+.4,[.1,.1,.12],.7); addCol(b+dx-.2,C.z0,b+dx+.2,C.z1); } }
   for(let x=C.x0+30;x<C.x1-30;x+=rr(40,70)){ if(bx.some(b=>Math.abs(b-x)<16)) continue; partsAt(compileParts([['yHull',0,0,0,.22,.22,.22,MAT.PAINT+.3,pick([[.12,.25,.18],[.5,.12,.1],[.1,.12,.2]]),.2],['box',0,1.1,1,1.6,.9,2.6,MAT.STD+.6,[.85,.82,.76],0]],MESHIDX),x,C.water+.2,C.z0+4,Math.PI/2); }
@@ -312,15 +312,15 @@ function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
     if(d==='valley'||d==='canal') continue;
     if(key==='lux'&&i===-1&&j===3){ belvalPlaza(x0,z0,x1,z1); LM.belval={x:(x0+x1)/2,z:z0-6}; continue; }
     if(key==='lux'&&i===0&&j===3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.48,.45]); mapRect('block',x0,z0,x1,z1); redBuilding((x0+x1)/2,(z0+z1)/2); continue; }
-    if(key==='lux'&&j>=3&&i<=-3){ S('box',(x0+x1)/2,.02,(z0+z1)/2,x1-x0,.04,z1-z0,MAT.PAVER+.6,[.3,.28,.26]); mapRect('industry',x0,z0,x1,z1); furnaceBlock((x0+x1)/2,(z0+z1)/2); continue; }
-    if(key==='lux'&&i===-1&&j===-3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.47,.42]); mapRect('block',x0,z0,x1,z1); cathedral((x0+x1)/2,(z0+z1)/2); continue; }
+    if(key==='lux'&&j>=3&&i<=-3){ S('box',(x0+x1)/2,.02,(z0+z1)/2,x1-x0,.04,z1-z0,MAT.PAVER+.6,[.3,.28,.26]); mapRect('industry',x0,z0,x1,z1); furnaceBlock((x0+x1)/2,(z0+z1)/2); if(!LM.furnace||i>LM.furnace.i) LM.furnace={x:(x0+x1)/2,z:z0-6,i}; continue; }
+    if(key==='lux'&&i===-1&&j===-3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.47,.42]); mapRect('block',x0,z0,x1,z1); cathedral((x0+x1)/2,(z0+z1)/2); LM.cathedral={x:(x0+x1)/2,z:z1+6}; continue; }
     if(key==='lux'&&i===-2&&j===0){ fillBlock(x0,z0,x1,z1,STYLE.altstadt,env); continue; }
     if(d==='park'){ parkBlock(x0,z0,x1,z1); continue; }
     if(squares.has(nk(i,j))){ townSquare(x0,z0,x1,z1,env); continue; }
     if(d==='glow'){ glowPlaza(x0,z0,x1,z1); continue; }
     if(d==='lichtturm'){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.5,.5]); mapRect('block',x0,z0,x1,z1); lichtturm((x0+x1)/2,(z0+z1)/2); continue; }
     if(d==='ufo'){ mapRect('block',x0,z0,x1,z1); ufo((x0+x1)/2,(z0+z1)/2); continue; }
-    if(d==='station'){ station(x0,z0,x1,z1); continue; }
+    if(d==='station'){ station(x0,z0,x1,z1); LM.station={x:(x0+x1)/2,z:z0-6}; continue; }
     fillBlock(x0,z0,x1,z1,STYLE[d],env); }
   if(key==='lux'){ bar(X(-2)+h+14,Z(1)-h-8); LM.bar={x:X(-2)+h+14,z:Z(1)}; LM.view={x:X(-2),z:Z(-2)+40}; }
 }

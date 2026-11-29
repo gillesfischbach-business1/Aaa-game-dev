@@ -65,7 +65,8 @@ const AV={ leo:'<img src="assets/leo.jpg" alt="">', mira:'<img src="assets/mira.
  narr:`<svg viewBox="0 0 64 64"><rect width="64" height="64" fill="#1a1420"/><circle cx="32" cy="32" r="10" fill="#ffd27a"/><circle cx="32" cy="32" r="18" fill="none" stroke="#ff8a3d" stroke-width="1.5" opacity=".6"/><circle cx="32" cy="32" r="25" fill="none" stroke="#ff8a3d" stroke-width="1" opacity=".3"/></svg>` };
 let dlg={queue:[],cur:null,shown:0,done:null,typing:false};
 function say(lines,done){ dlg.queue=lines.slice(); dlg.done=done; UI.dialog.hidden=false; nextLine(); }
-function nextLine(){ const l=dlg.queue.shift();
+function nextLine(){ let l=dlg.queue.shift(); while(l&&l.if&&!l.if()) l=dlg.queue.shift(); /* conditional lines depend on earlier choices */
+  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]) l.img=SV_OK[l.sv]; }
   if(!l){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); const d=dlg.done; dlg.done=null; dlg.cur=null; d&&d(); return; }
   dlg.cur=l; dlg.shown=0; dlg.typing=true; UI.dlgAv.innerHTML=AV[l.w]||AV.narr; UI.dlgName.textContent=NAMES[l.w]||''; UI.dlgText.className=l.w==='narr'?'narr':''; UI.dlgText.textContent='';
   UI.choices.hidden=true; UI.choices.innerHTML=''; UI.dlgHint.hidden=false;
@@ -76,7 +77,11 @@ function tickDialog(dt){ if(!dlg.cur||!dlg.typing) return; dlg.shown=Math.min(dl
   if(dlg.shown>=dlg.cur.t.length){ dlg.typing=false; UI.dlgText.textContent=dlg.cur.t;
     if(dlg.cur.choices){ UI.dlgHint.hidden=true; UI.choices.hidden=false; UI.choices.innerHTML='';
       dlg.cur.choices.forEach((c,i)=>{ const b=document.createElement('button'); b.className=i===0?'btn':'btn ghost'; b.textContent=c.label; b.id='choice'+i;
-        b.onclick=e=>{ e&&e.stopPropagation&&e.stopPropagation(); UI.dialog.hidden=true; UI.photo.classList.remove('show'); dlg.cur=null; dlg.queue=[]; c.fn(); }; UI.choices.appendChild(b); });
+        b.onclick=e=>{ e&&e.stopPropagation&&e.stopPropagation();
+          if(c.fn){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); dlg.cur=null; dlg.queue=[]; c.fn(); return; }
+          /* a choice inside a conversation: remember it, play the answer, then the conversation goes on */
+          const fl=G.flags||(G.flags={}); for(const k in (c.set||{})) fl[k]=(fl[k]||0)+c.set[k];
+          dlg.queue=(c.reply||[]).concat(dlg.queue); dlg.cur=null; nextLine(); }; UI.choices.appendChild(b); });
       setTimeout(()=>{ const f=$('choice0'); f&&f.focus&&f.focus(); },30); } } }
 let barkTimer=0;
 function bark(w,t){ UI.barkAv.innerHTML=AV[w]||AV.narr; UI.barkText.innerHTML=''; const b=document.createElement('b'); b.textContent=NAMES[w]; UI.barkText.appendChild(b); UI.barkText.appendChild(document.createTextNode(t)); UI.bark.classList.add('show'); barkTimer=4.5; }
@@ -86,13 +91,23 @@ let toastT=0; function toast(t){ UI.toast.textContent=t; UI.toast.classList.add(
 function fadeTo(v,ms=600){ UI.fade.style.transitionDuration=ms+'ms'; UI.fade.style.opacity=v; return new Promise(r=>setTimeout(r,ms)); }
 function placeAtStart(){ const b=LM.belval; G.player=newCar('fidele',b.x-8,b.z,Math.PI/2); G.parked=newCar('smaragd',b.x+4,b.z-.5,Math.PI/2); G.camYaw=G.player.h; }
 function startGame(){ G.playT=0; G.light=0; G.total=0; G.boosts=0; G.hits=0; for(const s of sparksAll) s.alive=true; LM.lit=false; G.dyn=[]; TRAFFIC.length=0;
-  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
+  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.flags={}; G.lastCh=0; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
   say(STORY.prologue.concat(STORY.tut),()=>{ nextMission(); }); }
 function nextMission(){ G.mission++; setTimeout(autosave,500); G.state='drive'; G.camMode='chase'; UI.hud.hidden=false; UI.touch.classList.toggle('on',isTouch);
   const M=MISSIONS[G.mission];
-  if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; toast('Neues Ziel: '+M.title); }
-  if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); }
-  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte und sammelt alle Funken.'; } }
+  if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; toast('Neues Ziel: '+M.title);
+    G.collectBase=G.total; G.collectTgt=null; G.roadDone=0; G.roadD0=0; G.lostT=0; G.lostBest=1e9;
+    if(M.ch&&M.ch!==G.lastCh){ G.lastCh=M.ch; showChapter(M.ch); } }
+  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte und sammelt alle Funken.'; }
+  if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); } }
+/* big chapter title that fades in and out over the picture */
+function showChapter(n){ let el=$('chapterO'); if(!el){ el=document.createElement('div'); el.id='chapterO'; document.body.appendChild(el); }
+  el.innerHTML='<small>Kapitel '+n+'</small><b>'+CHAPTERS[n]+'</b>'; el.classList.remove('show'); void el.offsetWidth; el.classList.add('show'); setTimeout(()=>el.classList.remove('show'),3600); }
+/* pick a remark that fits the moment, not one of the last few */
+function pickBark(){ const recent=G.barkRecent||(G.barkRecent=[]); const ok=BARKS.filter(b=>!recent.includes(b)&&(!b.if||b.if())); const fit=ok.filter(b=>b.if); const pool=fit.length&&Math.random()<.75?fit:ok; if(!pool.length) return null;
+  const b=pick(pool); recent.push(b); if(recent.length>8) recent.shift(); return b; }
+/* nearest spark still lying around, for collect missions (the arrow points there) */
+function nearestSpark(pl){ let b=null, bd=1e9; for(const s of sparksAll){ if(!s.alive) continue; const d=(s.x-pl.x)*(s.x-pl.x)+(s.z-pl.z)*(s.z-pl.z); if(d<bd){ bd=d; b=s; } } return b; }
 function reachMission(){ const M=MISSIONS[G.mission]; G.state='talk'; G.camMode='orbit'; Audio_.chime();
   if(M.time!==undefined) G.hour=M.time;
   if(M.event==='glow'){ say(STORY.glowStart,()=>startGlow()); return; }
@@ -185,9 +200,16 @@ function update(dt){
       if(Math.random()<dt*1.2){ const fx=-Math.sin(pl.h), fz=-Math.cos(pl.h); const g=LM.glow; const lead=clamp(pl.v,4,20)*1.6; const tx=clamp(pl.x+fx*lead+rr(-6,6),g.x0-10,g.x1+10), tz=clamp(pl.z+fz*lead+rr(-6,6),g.z0-10,g.z1+10);
         G.dyn.push({type:'orb',x:tx,z:tz,y:28,vy:-6,r:rr(.9,1.4),alive:true,landed:false,ph:Math.random()*6}); }
       if(G.eventGot>=25||G.eventT<=0) endGlow(); }
-    else { const M=MISSIONS[G.mission]; if(M){ const t=M.target(); if(t&&Math.hypot(t.x-pl.x,t.z-pl.z)<M.r) reachMission(); } }
+    else { const M=MISSIONS[G.mission]; if(M){
+      if(M.collect){ const got=G.total-(G.collectBase|0); setT(UI.objText,'Funken gesammelt: '+Math.min(got,M.collect)+' / '+M.collect+' · der Pfeil zeigt zum nächsten Funken'); if(got>=M.collect) reachMission(); }
+      else { const t=M.target(); const d=t?Math.hypot(t.x-pl.x,t.z-pl.z):1e9;
+        if(t&&d<M.r) reachMission();
+        else if(t){ if(!G.roadD0) G.roadD0=d; /* remarks on the way, at fixed shares of the distance */
+          const R2=M.road||[]; while(G.roadDone<R2.length&&d<G.roadD0*R2[G.roadDone][0]){ const r=R2[G.roadDone++]; bark(r[1],r[2]); G.barkT=Math.max(G.barkT,20); }
+          /* lost? no progress for 45 s: Mira helps */
+          if(d<G.lostBest-15){ G.lostBest=d; G.lostT=0; } else { G.lostT+=dt; if(G.lostT>45){ G.lostT=0; G.lostBest=d; bark('mira',pick(['Ich glaube, wir haben uns verfahren. Folg dem goldenen Pfeil oben.','Drück mal K, dann sehen wir auf der Karte, wo wir hinmüssen.','Der goldene Lichtstrahl da hinten, das ist unser Ziel.'])); G.barkT=Math.max(G.barkT,20); } } } } } }
     G.routeT=(G.routeT||0)-dt; if(G.routeT<=0){ G.routeT=.7; const t=currentTarget(); G.route=t?findRoute(pl.x,pl.z,t.x,t.z):[]; }
-    G.barkT-=dt; if(G.barkT<=0){ G.barkT=rr(35,60); const b=pick(BARKS_FREE); bark(b[0],b[1]); }
+    G.barkT-=dt; if(G.barkT<=0){ G.barkT=rr(30,50); const b=pickBark(); if(b) bark(b.w,typeof b.t==='function'?b.t():b.t); }
     const mood=pl.x>MOTORWAY.x1?2:pl.x>MOTORWAY.x0?3:pl.z>200?0:1; if(mood!==G.regionMood){ G.regionMood=mood; Audio_.setMood(mood); }
     Audio_.updateCar(pl.car,pl.v,th,br,true,dt); Audio_.ambience(G.hour,envCur.rain||0,(pl.x>MOTORWAY.x0&&pl.x<MOTORWAY.x1)?'motorway':'city');
     G.saveT=(G.saveT||0)+dt; if(G.saveT>60){ G.saveT=0; autosave(); }
@@ -204,7 +226,9 @@ function updateHUD(){ const pl=G.player; setT(UI.lightN,G.light); setT(UI.speedN
   if(t){ const dx=t.x-pl.x, dz=t.z-pl.z; setT(UI.objDist,Math.round(Math.hypot(dx,dz))+' m'); const ang=Math.atan2(dx,-dz)+pl.h; UI.objArrow.style.transform='rotate('+ang+'rad)'; UI.objArrow.hidden=false; }
   else { setT(UI.objDist,G.total+' / '+sparksAll.length+' Funken'); UI.objArrow.hidden=true; }
   if(((updateHUD.n=(updateHUD.n|0)+1)&1)||!isTouch) drawMinimap(); }
-function currentTarget(){ if(G.event==='glow') return LM.glow; const M=MISSIONS[G.mission]; return M?M.target():null; }
+function currentTarget(){ if(G.event==='glow') return LM.glow; const M=MISSIONS[G.mission]; if(!M) return null;
+  if(M.collect){ const pl=G.player; if(pl&&(!G.collectTgt||!G.collectTgt.alive||(G.collectT=(G.collectT|0)+1)%60===0)) G.collectTgt=nearestSpark(pl); return G.collectTgt; }
+  return M.target(); }
 
 // ---------- minimap ----------
 let mapImg=null; const MAPS=.42, MAPB={x0:-540,z0:-540,x1:2360,z1:540};
@@ -303,7 +327,7 @@ function buildFrame(){
     P(MESHIDX.head,c.x+lx*cs+lz*sn,1.2,c.z-lx*sn+lz*cs,c.h,.19,.23,.21,MAT.SKIN,...c.look.skin,0); P(MESHIDX.head,c.x+lx*cs+(lz+.02)*sn,1.28,c.z-lx*sn+(lz+.02)*cs,c.h,.21,.14,.23,MAT.STD+.85,...c.look.hair,0); P(MESHIDX.rbox,c.x+lx*cs+(lz+.05)*sn,.88,c.z-lx*sn+(lz+.05)*cs,c.h,.42,.42,.24,MAT.STD+.9,...c.look.top,0); } }
   drawHumans(cam.pos[0],cam.pos[2]);
   if(G.boostT>0){ Lt(pl.x,1.5,pl.z,30,22,10,10); for(let i=0;i<3;i++) P(MESHIDX.sphLo,pl.x+rr(-1,1),rr(.4,2.2),pl.z+rr(-1,1),0,.12,.12,rr(.6,1.6),MAT.EMI,1,.8,.4,10); }
-  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&M?M.target():null;
+  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&M?currentTarget():null;
   if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,M.r*1.4,.04,M.r*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
     if(o.type==='spark'){ const y=o.y+Math.sin(t*3+o.ph)*.18; P(MESHIDX.sph,o.x,y,o.z,0,.36,.36,.36,MAT.EMI,1,.78,.35,14); }

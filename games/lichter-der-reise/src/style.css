@@ -223,3 +223,9 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 @media (orientation:portrait){ .ld-panels{inset:-4% -55% 30% -55%} .ld-p:nth-child(n+4){display:none} }
 @media (max-height:460px){ .ld-tip{font-size:12.5px} .ld-foot{gap:5px} }
 @media (prefers-reduced-motion:reduce){ .ld-p,.ld-p img{animation:none!important;opacity:1} .ld-p img.b{display:none} }
+
+/* chapter title card */
+#chapterO{position:fixed;left:50%;top:30%;transform:translate(-50%,-50%) scale(.96);z-index:40;text-align:center;pointer-events:none;opacity:0;transition:opacity .9s ease,transform 1.2s ease;color:#fff;text-shadow:0 2px 24px rgba(0,0,0,.8)}
+#chapterO.show{opacity:1;transform:translate(-50%,-50%) scale(1)}
+#chapterO small{display:block;font:600 13px/1 Manrope,system-ui,sans-serif;letter-spacing:.28em;text-transform:uppercase;color:#ffb36b;margin-bottom:10px}
+#chapterO b{display:block;font:400 clamp(36px,6vw,64px)/1.05 'Instrument Serif',Georgia,serif}
