@@ -66,7 +66,7 @@ const AV={ leo:'<img src="assets/leo.jpg" alt="">', mira:'<img src="assets/mira.
 let dlg={queue:[],cur:null,shown:0,done:null,typing:false};
 function say(lines,done){ dlg.queue=lines.slice(); dlg.done=done; UI.dialog.hidden=false; nextLine(); }
 function nextLine(){ let l=dlg.queue.shift(); while(l&&l.if&&!l.if()) l=dlg.queue.shift(); /* conditional lines depend on earlier choices */
-  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]) l.img=SV_OK[l.sv]; }
+  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]){ l.img=SV_OK[l.sv]; const cr=window.SV_CREDITS&&SV_CREDITS[l.sv]; if(cr) l.cap=(l.cap?l.cap+' · ':'')+'Foto: '+cr.by+' / Mapillary, CC BY-SA'; } }
   if(!l){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); const d=dlg.done; dlg.done=null; dlg.cur=null; d&&d(); return; }
   dlg.cur=l; dlg.shown=0; dlg.typing=true; UI.dlgAv.innerHTML=AV[l.w]||AV.narr; UI.dlgName.textContent=NAMES[l.w]||''; UI.dlgText.className=l.w==='narr'?'narr':''; UI.dlgText.textContent='';
   UI.choices.hidden=true; UI.choices.innerHTML=''; UI.dlgHint.hidden=false;

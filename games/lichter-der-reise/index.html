@@ -370,7 +370,7 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
   <div class="card err">
     <div class="eyebrow">WebGPU wird benötigt</div>
     <h2>Dieser Browser kann die Grafik nicht starten.</h2>
-    <p class="lede" id="errText">Öffne das Spiel in einem aktuellen Chrome oder Edge (Computer und Android) oder in Safari ab Version 26 (Mac, iPhone, iPad).<br><br>Älterer Windows-Laptop (z. B. GeForce GT 750M)? Starte das Spiel mit der Datei „Lichter der Reise starten (Grafikkarte).bat“ aus dem Spielordner. Sie öffnet Edge so, dass die Grafikkarte benutzt wird.</p>
+    <p class="lede" id="errText">Öffne das Spiel in einem aktuellen Chrome oder Edge (Computer und Android) oder in Safari ab Version 26 (Mac, iPhone, iPad).<br><br>Älterer Windows-Laptop (z. B. GeForce GT 750M)? Starte das Spiel mit der Datei „Lichter der Reise starten (Grafikkarte).bat“ aus dem Spielordner. Sie öffnet Chrome oder Edge so, dass die Grafikkarte benutzt wird.</p>
   </div>
 </div>
 
@@ -2039,11 +2039,13 @@ function drawHumans(cx,cz){ drawPeds(cx,cz); drawBikes(cx,cz); drawCafes(cx,cz);
    Flags (G.flags): bond = Léo und Mira, trust = Vertrauen zu Valère, poster/noemie/promise = was ihr über Noémie wisst. */
 const NAMES={leo:'Léo',mira:'Mira',val:'Valère',narr:''};
 const IMG={belval:'assets/panel_belval.jpg',bruecke:'assets/panel_bruecke.jpg',bar:'assets/panel_bar.jpg',abend:'assets/panel_abend.jpg',glut:'assets/glutplatz.jpg',monaco:'assets/monaco.jpg'};
-/* Optional photos from Google Street View, downloaded only on Gilles' PC (tools/streetview_holen.py -> assets/local/sv/, never uploaded).
+/* Optional photos of the real places from Mapillary (CC BY-SA 4.0, tools/mapillary_holen.py) or Street View (tools/streetview_holen.py),
+   stored only on Gilles' PC in assets/local/sv/ (never uploaded). credits.js names the Mapillary photographer for each photo.
    A line with sv:'key' shows that photo when the file exists; otherwise the line simply has no photo. */
 const SV_KEYS=['hochofen','bruecke','grund','kathedrale','bahnhof','kanal','glow','lichtturm','autobahn'];
 const SV_OK={};
-function loadStreetview(){ for(const k of SV_KEYS){ const im=new Image(); im.onload=()=>{ SV_OK[k]='assets/local/sv/'+k+'.jpg'; }; im.onerror=()=>{}; im.src='assets/local/sv/'+k+'.jpg'; } }
+function loadStreetview(){ try{ const sc=document.createElement('script'); sc.src='assets/local/sv/credits.js'; sc.onerror=()=>{}; document.head.appendChild(sc); }catch(e){}
+  for(const k of SV_KEYS){ const im=new Image(); im.onload=()=>{ SV_OK[k]='assets/local/sv/'+k+'.jpg'; }; im.onerror=()=>{}; im.src='assets/local/sv/'+k+'.jpg'; } }
 const F=()=>G.flags||(G.flags={});
 const STORY={
  prologue:[
@@ -2489,7 +2491,7 @@ const AV={ leo:'<img src="assets/leo.jpg" alt="">', mira:'<img src="assets/mira.
 let dlg={queue:[],cur:null,shown:0,done:null,typing:false};
 function say(lines,done){ dlg.queue=lines.slice(); dlg.done=done; UI.dialog.hidden=false; nextLine(); }
 function nextLine(){ let l=dlg.queue.shift(); while(l&&l.if&&!l.if()) l=dlg.queue.shift(); /* conditional lines depend on earlier choices */
-  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]) l.img=SV_OK[l.sv]; }
+  if(l&&(typeof l.t==='function'||(l.sv&&SV_OK[l.sv]))){ l=Object.assign({},l); if(typeof l.t==='function') l.t=l.t(); if(l.sv&&SV_OK[l.sv]){ l.img=SV_OK[l.sv]; const cr=window.SV_CREDITS&&SV_CREDITS[l.sv]; if(cr) l.cap=(l.cap?l.cap+' · ':'')+'Foto: '+cr.by+' / Mapillary, CC BY-SA'; } }
   if(!l){ UI.dialog.hidden=true; UI.photo.classList.remove('show'); const d=dlg.done; dlg.done=null; dlg.cur=null; d&&d(); return; }
   dlg.cur=l; dlg.shown=0; dlg.typing=true; UI.dlgAv.innerHTML=AV[l.w]||AV.narr; UI.dlgName.textContent=NAMES[l.w]||''; UI.dlgText.className=l.w==='narr'?'narr':''; UI.dlgText.textContent='';
   UI.choices.hidden=true; UI.choices.innerHTML=''; UI.dlgHint.hidden=false;
