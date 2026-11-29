@@ -99,7 +99,7 @@ function nextMission(){ G.mission++; setTimeout(autosave,500); G.state='drive'; 
     G.collectBase=G.total; G.collectTgt=null; G.roadDone=0; G.roadD0=0; G.lostT=0; G.lostBest=1e9;
     { const e=objEye; if(e) e.textContent=M.ch?'Kapitel '+M.ch+' · '+CHAPTERS[M.ch]:'Ziel'; }
     if(M.ch&&M.ch!==G.lastCh){ G.lastCh=M.ch; showChapter(M.ch); } }
-  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte und sammelt alle Funken.'; }
+  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; const e=$('objEye'); if(e) e.textContent='Freie Fahrt'; }
   if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); } }
 /* big chapter title that fades in and out over the picture */
 function showChapter(n){ let el=$('chapterO'); if(!el){ el=document.createElement('div'); el.id='chapterO'; document.body.appendChild(el); }
@@ -175,7 +175,7 @@ function update(dt){
   if(G.state==='drive'){
     const [s,th,br]=readInput(); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
-    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
+    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
     // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
     // The pops are short (5-30 ms) and sit inside the engine sound, so the flame is short too: 50-100 ms of fire and light, never a long torch.
     // pw is the pop's sound level (1.05-1.35 on a full-throttle upshift, .7 on a downshift); dividing by 1.35 makes the strongest pop 1.
@@ -204,7 +204,7 @@ function update(dt){
     else { const M=MISSIONS[G.mission]; if(M){
       if(M.collect){ const got=G.total-(G.collectBase|0); setT(UI.objText,'Funken gesammelt: '+Math.min(got,M.collect)+' / '+M.collect+' · der Pfeil zeigt zum nächsten Funken'); if(got>=M.collect) reachMission(); }
       else { const t=M.target(); const d=t?Math.hypot(t.x-pl.x,t.z-pl.z):1e9;
-        if(t&&d<M.r) reachMission();
+        if(t&&d<M.r&&!G.trial) reachMission();
         else if(t){ if(!G.roadD0) G.roadD0=d; /* remarks on the way, at fixed shares of the distance */
           const R2=M.road||[]; while(G.roadDone<R2.length&&d<G.roadD0*R2[G.roadDone][0]){ const r=R2[G.roadDone++]; bark(r[1],r[2]); G.barkT=Math.max(G.barkT,20); }
           /* lost? no progress for 45 s: Mira helps */
@@ -227,7 +227,7 @@ function updateHUD(){ const pl=G.player; setT(UI.lightN,G.light); setT(UI.speedN
   if(t){ const dx=t.x-pl.x, dz=t.z-pl.z; setT(UI.objDist,Math.round(Math.hypot(dx,dz))+' m'); const ang=Math.atan2(dx,-dz)+pl.h; UI.objArrow.style.transform='rotate('+ang+'rad)'; UI.objArrow.hidden=false; }
   else { setT(UI.objDist,G.total+' / '+sparksAll.length+' Funken'); UI.objArrow.hidden=true; }
   if(((updateHUD.n=(updateHUD.n|0)+1)&1)||!isTouch) drawMinimap(); }
-function currentTarget(){ if(G.event==='glow') return LM.glow; const M=MISSIONS[G.mission]; if(!M) return null;
+function currentTarget(){ if(G.event==='glow') return LM.glow; if(G.trial) return G.trial.def.to(); const M=MISSIONS[G.mission]; if(!M) return null;
   if(M.collect){ const pl=G.player; if(pl&&(!G.collectTgt||!G.collectTgt.alive||(G.collectT=(G.collectT|0)+1)%60===0)) G.collectTgt=nearestSpark(pl); return G.collectTgt; }
   return M.target(); }
 
@@ -250,7 +250,7 @@ function drawMinimap(){ const c=UI.mini; if(!c||!c.getContext||!mapImg) return; 
   g.translate(W/2,H/2); g.rotate(ph); g.scale(z,z); g.drawImage(mapImg,-(px-MAPB.x0)*MAPS,-(pz-MAPB.z0)*MAPS);
   const t=currentTarget(); if(t){ const tq=rel(t.x,t.z); if(G.route&&G.route.length){ g.strokeStyle='rgba(255,210,122,.9)'; g.lineWidth=3/z; g.beginPath(); g.moveTo(0,0); for(const n of G.route){ const q=rel(n.x,n.z); g.lineTo(q[0],q[1]); } g.lineTo(tq[0],tq[1]); g.stroke(); }
     g.fillStyle='#ffd27a'; g.beginPath(); g.arc(tq[0],tq[1],6/z,0,7); g.fill(); }
-  drawPhotoSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
+  drawPhotoSpots(g,rel,z); drawTrialSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
   g.restore(); g.fillStyle='#ffd27a'; g.beginPath(); g.moveTo(W/2,H/2-8); g.lineTo(W/2-5,H/2+6); g.lineTo(W/2+5,H/2+6); g.closePath(); g.fill(); }
 function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getContext('2d'); const W=c.width=Math.min(1100,innerWidth-32), H=c.height=Math.round(W*(MAPB.z1-MAPB.z0)/(MAPB.x1-MAPB.x0));
   g.drawImage(mapImg,0,0,W,H); const s=W/(MAPB.x1-MAPB.x0), pl=G.player, XZ=(x,z)=>{ const q=wpt(x,z); return [(q[0]-MAPB.x0)*s,(q[1]-MAPB.z0)*s]; }; const pq=XZ(pl.x,pl.z);
@@ -328,8 +328,8 @@ function buildFrame(){
     P(MESHIDX.head,c.x+lx*cs+lz*sn,1.2,c.z-lx*sn+lz*cs,c.h,.19,.23,.21,MAT.SKIN,...c.look.skin,0); P(MESHIDX.head,c.x+lx*cs+(lz+.02)*sn,1.28,c.z-lx*sn+(lz+.02)*cs,c.h,.21,.14,.23,MAT.STD+.85,...c.look.hair,0); P(MESHIDX.rbox,c.x+lx*cs+(lz+.05)*sn,.88,c.z-lx*sn+(lz+.05)*cs,c.h,.42,.42,.24,MAT.STD+.9,...c.look.top,0); } }
   drawHumans(cam.pos[0],cam.pos[2]);
   if(G.boostT>0){ Lt(pl.x,1.5,pl.z,30,22,10,10); for(let i=0;i<3;i++) P(MESHIDX.sphLo,pl.x+rr(-1,1),rr(.4,2.2),pl.z+rr(-1,1),0,.12,.12,rr(.6,1.6),MAT.EMI,1,.8,.4,10); }
-  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&M?currentTarget():null;
-  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,M.r*1.4,.04,M.r*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
+  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl);
+  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,tgR*1.4,.04,tgR*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
     if(o.type==='spark'){ const y=o.y+Math.sin(t*3+o.ph)*.18; P(MESHIDX.sph,o.x,y,o.z,0,.36,.36,.36,MAT.EMI,1,.78,.35,14); }
     else if(o.type==='orb'){ P(MESHIDX.sph,o.x,o.y,o.z,t*.3+o.ph,o.r*2,o.r*2,o.r*2,MAT.LAVA,1,1,1,1.0); Lt(o.x,o.y+.5,o.z,110,38,8,o.landed?18:24);

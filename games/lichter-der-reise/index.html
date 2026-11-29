@@ -247,6 +247,18 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 #tutBox{position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 96px);transform:translate(-50%,10px);z-index:30;max-width:min(520px,86vw);padding:12px 18px;border-radius:14px;background:rgba(14,10,20,.82);border:1px solid rgba(255,200,120,.35);color:#fff;font:600 15px/1.4 Manrope,system-ui,sans-serif;text-align:center;opacity:0;pointer-events:none;transition:opacity .4s,transform .4s}
 #tutBox.show{opacity:1;transform:translate(-50%,0)}
 #tutBox small{display:block;font-size:10px;letter-spacing:.22em;text-transform:uppercase;color:#ffb36b;margin-bottom:4px}
+/* pause menu: progress and album */
+#pauseO .card{max-height:92vh;overflow:auto}
+#pauseAlbum{width:100%}
+#pauseAlbum .prog{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px;width:100%}
+#pauseAlbum .prog div{background:rgba(255,255,255,.05);border-radius:12px;padding:10px 12px}
+#pauseAlbum .prog b{display:block;font-size:18px;color:#fff}
+#pauseAlbum .prog small{font-size:11px;color:var(--muted)}
+.album.mini{grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}
+.album.mini .polaroid .ph{aspect-ratio:16/9;display:grid;place-items:center;background:#1c1824;color:#6b6378;font-size:22px}
+.album.mini .polaroid img{aspect-ratio:16/9;object-fit:cover}
+.album.mini .todo{opacity:.55}
+@media (max-width:560px){ .album.mini{grid-template-columns:repeat(2,minmax(0,1fr))} }
 </style>
 </head>
 <body>
@@ -2510,7 +2522,7 @@ function nextMission(){ G.mission++; setTimeout(autosave,500); G.state='drive'; 
     G.collectBase=G.total; G.collectTgt=null; G.roadDone=0; G.roadD0=0; G.lostT=0; G.lostBest=1e9;
     { const e=objEye; if(e) e.textContent=M.ch?'Kapitel '+M.ch+' · '+CHAPTERS[M.ch]:'Ziel'; }
     if(M.ch&&M.ch!==G.lastCh){ G.lastCh=M.ch; showChapter(M.ch); } }
-  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte und sammelt alle Funken.'; }
+  else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; const e=$('objEye'); if(e) e.textContent='Freie Fahrt'; }
   if(G.mission===0&&!G.tipDone){ G.tipDone=true; setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Bremsen und Lenken zugleich = Driften':'Tipp: Umschalt-Taste = Handbremse zum Driften'); },9000); setTimeout(()=>{ if(G.state==='drive') toast(isTouch?'Tipp: Neben einem geparkten Auto anhalten und ⇄ antippen':'Tipp: Neben einem geparkten Auto anhalten, dann C'); },22000); } }
 /* big chapter title that fades in and out over the picture */
 function showChapter(n){ let el=$('chapterO'); if(!el){ el=document.createElement('div'); el.id='chapterO'; document.body.appendChild(el); }
@@ -2586,7 +2598,7 @@ function update(dt){
   if(G.state==='drive'){
     const [s,th,br]=readInput(); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
-    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
+    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
     // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
     // The pops are short (5-30 ms) and sit inside the engine sound, so the flame is short too: 50-100 ms of fire and light, never a long torch.
     // pw is the pop's sound level (1.05-1.35 on a full-throttle upshift, .7 on a downshift); dividing by 1.35 makes the strongest pop 1.
@@ -2615,7 +2627,7 @@ function update(dt){
     else { const M=MISSIONS[G.mission]; if(M){
       if(M.collect){ const got=G.total-(G.collectBase|0); setT(UI.objText,'Funken gesammelt: '+Math.min(got,M.collect)+' / '+M.collect+' · der Pfeil zeigt zum nächsten Funken'); if(got>=M.collect) reachMission(); }
       else { const t=M.target(); const d=t?Math.hypot(t.x-pl.x,t.z-pl.z):1e9;
-        if(t&&d<M.r) reachMission();
+        if(t&&d<M.r&&!G.trial) reachMission();
         else if(t){ if(!G.roadD0) G.roadD0=d; /* remarks on the way, at fixed shares of the distance */
           const R2=M.road||[]; while(G.roadDone<R2.length&&d<G.roadD0*R2[G.roadDone][0]){ const r=R2[G.roadDone++]; bark(r[1],r[2]); G.barkT=Math.max(G.barkT,20); }
           /* lost? no progress for 45 s: Mira helps */
@@ -2638,7 +2650,7 @@ function updateHUD(){ const pl=G.player; setT(UI.lightN,G.light); setT(UI.speedN
   if(t){ const dx=t.x-pl.x, dz=t.z-pl.z; setT(UI.objDist,Math.round(Math.hypot(dx,dz))+' m'); const ang=Math.atan2(dx,-dz)+pl.h; UI.objArrow.style.transform='rotate('+ang+'rad)'; UI.objArrow.hidden=false; }
   else { setT(UI.objDist,G.total+' / '+sparksAll.length+' Funken'); UI.objArrow.hidden=true; }
   if(((updateHUD.n=(updateHUD.n|0)+1)&1)||!isTouch) drawMinimap(); }
-function currentTarget(){ if(G.event==='glow') return LM.glow; const M=MISSIONS[G.mission]; if(!M) return null;
+function currentTarget(){ if(G.event==='glow') return LM.glow; if(G.trial) return G.trial.def.to(); const M=MISSIONS[G.mission]; if(!M) return null;
   if(M.collect){ const pl=G.player; if(pl&&(!G.collectTgt||!G.collectTgt.alive||(G.collectT=(G.collectT|0)+1)%60===0)) G.collectTgt=nearestSpark(pl); return G.collectTgt; }
   return M.target(); }
 
@@ -2661,7 +2673,7 @@ function drawMinimap(){ const c=UI.mini; if(!c||!c.getContext||!mapImg) return; 
   g.translate(W/2,H/2); g.rotate(ph); g.scale(z,z); g.drawImage(mapImg,-(px-MAPB.x0)*MAPS,-(pz-MAPB.z0)*MAPS);
   const t=currentTarget(); if(t){ const tq=rel(t.x,t.z); if(G.route&&G.route.length){ g.strokeStyle='rgba(255,210,122,.9)'; g.lineWidth=3/z; g.beginPath(); g.moveTo(0,0); for(const n of G.route){ const q=rel(n.x,n.z); g.lineTo(q[0],q[1]); } g.lineTo(tq[0],tq[1]); g.stroke(); }
     g.fillStyle='#ffd27a'; g.beginPath(); g.arc(tq[0],tq[1],6/z,0,7); g.fill(); }
-  drawPhotoSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
+  drawPhotoSpots(g,rel,z); drawTrialSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
   g.restore(); g.fillStyle='#ffd27a'; g.beginPath(); g.moveTo(W/2,H/2-8); g.lineTo(W/2-5,H/2+6); g.lineTo(W/2+5,H/2+6); g.closePath(); g.fill(); }
 function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getContext('2d'); const W=c.width=Math.min(1100,innerWidth-32), H=c.height=Math.round(W*(MAPB.z1-MAPB.z0)/(MAPB.x1-MAPB.x0));
   g.drawImage(mapImg,0,0,W,H); const s=W/(MAPB.x1-MAPB.x0), pl=G.player, XZ=(x,z)=>{ const q=wpt(x,z); return [(q[0]-MAPB.x0)*s,(q[1]-MAPB.z0)*s]; }; const pq=XZ(pl.x,pl.z);
@@ -2739,8 +2751,8 @@ function buildFrame(){
     P(MESHIDX.head,c.x+lx*cs+lz*sn,1.2,c.z-lx*sn+lz*cs,c.h,.19,.23,.21,MAT.SKIN,...c.look.skin,0); P(MESHIDX.head,c.x+lx*cs+(lz+.02)*sn,1.28,c.z-lx*sn+(lz+.02)*cs,c.h,.21,.14,.23,MAT.STD+.85,...c.look.hair,0); P(MESHIDX.rbox,c.x+lx*cs+(lz+.05)*sn,.88,c.z-lx*sn+(lz+.05)*cs,c.h,.42,.42,.24,MAT.STD+.9,...c.look.top,0); } }
   drawHumans(cam.pos[0],cam.pos[2]);
   if(G.boostT>0){ Lt(pl.x,1.5,pl.z,30,22,10,10); for(let i=0;i<3;i++) P(MESHIDX.sphLo,pl.x+rr(-1,1),rr(.4,2.2),pl.z+rr(-1,1),0,.12,.12,rr(.6,1.6),MAT.EMI,1,.8,.4,10); }
-  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&M?currentTarget():null;
-  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,M.r*1.4,.04,M.r*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
+  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl);
+  if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,tgR*1.4,.04,tgR*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
     if(o.type==='spark'){ const y=o.y+Math.sin(t*3+o.ph)*.18; P(MESHIDX.sph,o.x,y,o.z,0,.36,.36,.36,MAT.EMI,1,.78,.35,14); }
     else if(o.type==='orb'){ P(MESHIDX.sph,o.x,o.y,o.z,t*.3+o.ph,o.r*2,o.r*2,o.r*2,MAT.LAVA,1,1,1,1.0); Lt(o.x,o.y+.5,o.z,110,38,8,o.landed?18:24);
@@ -2828,12 +2840,13 @@ const PAINTS=[
  {name:'Belval-Rost',col:[.42,.16,.08],need:2},
  {name:'Pont-Violet-Lila',col:[.22,.07,.32],need:4},
  {name:'Mitternachtsblau',col:[.04,.07,.2],need:6},
- {name:'Lichtturm-Gold',col:[.62,.44,.14],need:8}];
+ {name:'Lichtturm-Gold',col:[.62,.44,.14],need:8},
+ {name:'Rennschwarz',col:[.02,.02,.025],need:0,gold:3}];
 let VAN_PAINT=[];
 function buildPaints(){ const w=BMAT.paint_white[1]; VAN_PAINT=PAINTS.map(p=>!p.col?VAN_P:VAN_P.map(q=>(q[8]===w[0]&&q[9]===w[1]&&q[10]===w[2])?Object.assign(q.slice(),{8:p.col[0],9:p.col[1],10:p.col[2]}):q)); }
 function vanPaintParts(){ return VAN_PAINT[G.paint|0]||VAN_P; }
 function photosTaken(){ return (G.photos||(G.photos=[])).length; }
-function paintUnlocked(k){ return photosTaken()>=PAINTS[k].need; }
+function paintUnlocked(k){ return photosTaken()>=PAINTS[k].need&&trialMedals().gold>=(PAINTS[k].gold||0); }
 function cyclePaint(){ if(G.state!=='drive'&&G.state!=='pause') return; const n=PAINTS.length; let k=G.paint|0;
   for(let s=1;s<=n;s++){ const c=(k+s)%n; if(paintUnlocked(c)){ k=c; break; } }
   if(k===(G.paint|0)){ toast('Noch keine weitere Lackierung. Macht Fotos an Miras Fotoplätzen.'); return; }
@@ -2843,9 +2856,9 @@ function updatePaintBtn(){ const b=$('btnPaint'); if(b) b.textContent='Lackierun
 function updatePhotos(dt,pl){ const got=G.photos||(G.photos=[]);
   for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const d=Math.hypot(p.x-pl.x,p.z-pl.z);
     if(d<55&&!(G.spotHint||(G.spotHint={}))[s.id]){ G.spotHint[s.id]=1; toast('📷 Fotoplatz in der Nähe: '+s.name+'. Kurz anhalten.'); }
-    if(d<14&&Math.abs(pl.v)<2.5){ got.push(s.id); G.flash=.7; Audio_.chime(); bark(s.w,s.t); G.barkT=Math.max(G.barkT,15);
+    if(d<14&&Math.abs(pl.v)<2.5){ got.push(s.id); takeSnap(s.id); setTimeout(()=>{ G.flash=.7; },120); Audio_.chime(); bark(s.w,s.t); G.barkT=Math.max(G.barkT,15);
       const n=got.length; setTimeout(()=>{ toast('📷 Foto '+n+' von '+PHOTO_SPOTS.length+': '+s.name); },1200);
-      const un=PAINTS.find(q=>q.need===n); if(un) setTimeout(()=>{ toast('Neue Lackierung für Fidèle: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')); Audio_.chime(); },3600);
+      const un=PAINTS.find(q=>q.need===n&&!q.gold); if(un) setTimeout(()=>{ toast('Neue Lackierung für Fidèle: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')); Audio_.chime(); },3600);
       if(n===PHOTO_SPOTS.length) setTimeout(()=>bark('mira','Alle Fotos! Das Album ist voll. Das ist das schönste Geschenk, Léo.'),7000);
       setTimeout(autosave,500); } } }
 function drawPhotoSpots(g,rel,z){ const got=G.photos||[]; for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const q=rel(p.x,p.z);
@@ -2868,6 +2881,53 @@ function updateHints(pl){ if(G.state!=='drive'||G.tut>=0&&G.tut<TUT.length) retu
   else if(!H.map&&G.mission>=2){ H.map=1; toast(isTouch?'Tipp: ⌖ oben zeigt die große Karte':'Tipp: K zeigt die große Karte mit beiden Städten'); }
   else if(!H.photo&&G.mission>=1&&photosTaken()===0&&G.playT>240){ H.photo=1; toast('Tipp: Blaue Punkte auf der Karte sind Miras Fotoplätze. Dort gibt es Belohnungen.'); } }
 
+/* ---------- photo snapshots for the album: the real picture on screen at that moment ---------- */
+G.photoImg=G.photoImg||{};
+function loadPhotoImgs(){ for(const s of PHOTO_SPOTS){ try{ const v=localStorage.getItem('ldr_photo_'+s.id); if(v) G.photoImg[s.id]=v; }catch(e){} } }
+function takeSnap(id){ try{ renderNow(d=>{ try{ const cv=document.createElement('canvas'); cv.width=d.w; cv.height=d.h; const cx=cv.getContext('2d'); const im=cx.createImageData(d.w,d.h); const bgra=/^bgra/.test(d.fmt||'');
+    for(let y=0;y<d.h;y++){ const ro=y*d.bpr, wo=y*d.w*4; for(let x=0;x<d.w;x++){ const i=ro+x*4, o=wo+x*4; im.data[o]=d.data[i+(bgra?2:0)]; im.data[o+1]=d.data[i+1]; im.data[o+2]=d.data[i+(bgra?0:2)]; im.data[o+3]=255; } }
+    cx.putImageData(im,0,0); const sm=document.createElement('canvas'); sm.width=360; sm.height=Math.round(360*d.h/d.w); sm.getContext('2d').drawImage(cv,0,0,sm.width,sm.height);
+    const url=sm.toDataURL('image/jpeg',.72); G.photoImg[id]=url; try{ localStorage.setItem('ldr_photo_'+id,url); }catch(e){} }catch(e){ console.warn('snap',e); } }); }catch(e){} }
+/* ---------- album and progress in the pause menu ---------- */
+function renderAlbum(){ let w=$('pauseAlbum'); const card=document.querySelector('#pauseO .card'); if(!card) return;
+  if(!w){ w=document.createElement('div'); w.id='pauseAlbum'; card.insertBefore(w,card.querySelector('.row')); }
+  const M=MISSIONS[G.mission], ch=M?M.ch:4, got=G.photos||[], gold=trialMedals().gold, nPaint=PAINTS.filter((p,k)=>paintUnlocked(k)).length;
+  let h='<div class="prog"><div><b>'+(M?'Kapitel '+ch+' von 4':'Freie Fahrt')+'</b><small>'+(M?CHAPTERS[ch]:'Geschichte beendet')+'</small></div><div><b>'+got.length+' / '+PHOTO_SPOTS.length+'</b><small>Fotos</small></div><div><b>'+nPaint+' / '+PAINTS.length+'</b><small>Lackierungen</small></div><div><b>'+trialMedals().all+' / '+TRIALS.length+'</b><small>Zeitfahrten ('+gold+' Gold)</small></div><div><b>'+G.total+'</b><small>Funken gesammelt</small></div></div>';
+  h+='<div class="eyebrow" style="margin:14px 0 8px;color:var(--gold)">Miras Album</div><div class="album mini">';
+  for(const s of PHOTO_SPOTS){ const ok=got.includes(s.id), img=ok&&G.photoImg[s.id];
+    h+='<figure class="polaroid'+(ok?'':' todo')+'">'+(img?'<img src="'+img+'" alt="">':'<div class="ph">'+(ok?'📷':'?')+'</div>')+'<span>'+(ok?s.name:'noch offen')+'</span></figure>'; }
+  w.innerHTML=h+'</div>'; }
+/* ---------- time trials: replay value after chapter 1 ---------- */
+const TRIALS=[
+ {id:'belval',name:'Hochofen-Sprint',from:()=>LM.belval&&{x:LM.belval.x+30,z:LM.belval.z},to:()=>LM.furnace},
+ {id:'altstadt',name:'Altstadt-Kurven',from:()=>LM.bar,to:()=>LM.cathedral},
+ {id:'autobahn',name:'A-Route Vollgas',from:()=>({x:MOTORWAY.x0+30,z:4}),to:()=>({x:MOTORWAY.x1-30,z:4})},
+ {id:'backstein',name:'Backstein-Rallye',from:()=>LM.station,to:()=>LM.licht&&{x:LM.licht.x,z:LM.licht.z-42}}];
+function trialBest(){ try{ return JSON.parse(localStorage.getItem('ldr_trials')||'{}'); }catch(e){ return {}; } }
+function trialMedals(){ const b=trialBest(); let gold=0, all=0; for(const t of TRIALS){ const r=b[t.id]; if(r&&r.medal){ all++; if(r.medal==='Gold') gold++; } } return {gold,all}; }
+function routeLen(a,b){ const r=findRoute(a.x,a.z,b.x,b.z)||[]; let L=0, p=a; for(const n of r){ L+=Math.hypot(n.x-p.x,n.z-p.z); p=n; } return L+Math.hypot(b.x-p.x,b.z-p.z); }
+function trialsOpen(){ return G.mission>=2&&!G.event; }
+function updateTrials(dt,pl){
+  if(G.trial){ const T=G.trial; T.t+=dt; if(T.t<0){ pl.v=0; setT(UI.objText,'Start in '+Math.ceil(-T.t)+' …'); return; } const to=T.def.to(); const d=Math.hypot(to.x-pl.x,to.z-pl.z);
+    setT(UI.objText,'Zeit: '+T.t.toFixed(1)+' s · Gold unter '+T.gold.toFixed(0)+' s · noch '+Math.round(d)+' m');
+    if(d<14){ const medal=T.t<=T.gold?'Gold':T.t<=T.silver?'Silber':T.t<=T.bronze?'Bronze':''; const b=trialBest(), old=b[T.def.id]; let rec=false;
+      if(!old||T.t<old.t){ b[T.def.id]={t:+T.t.toFixed(2),medal:medal||(old&&old.medal)||''}; if(old&&old.medal&&medal&&['Bronze','Silber','Gold'].indexOf(old.medal)>['Bronze','Silber','Gold'].indexOf(medal)) b[T.def.id].medal=old.medal; rec=!!old; try{ localStorage.setItem('ldr_trials',JSON.stringify(b)); }catch(e){} }
+      toast((medal?'🏅 '+medal+'! ':'Ziel! ')+T.def.name+': '+T.t.toFixed(1)+' s'+(rec?' · neuer Rekord':''));
+      bark(medal==='Gold'?'mira':'leo',medal==='Gold'?'Gold! Léo, du fährst wie Opa mit Lieferverspätung.':medal?'Nicht schlecht. Aber da geht noch was.':'Zu langsam. Noch mal?'); G.barkT=Math.max(G.barkT,15); Audio_.chime();
+      const un=PAINTS.find(q=>q.gold&&q.gold===trialMedals().gold&&medal==='Gold'); if(un) setTimeout(()=>toast('Neue Lackierung: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')),3000);
+      endTrial(); }
+    else if(T.t>T.bronze*2){ toast('Zeitfahrt abgebrochen. Probiert es noch einmal.'); endTrial(); }
+    return; }
+  if(!trialsOpen()) return;
+  for(const T of TRIALS){ const f=T.from(); if(!f) continue; const d=Math.hypot(f.x-pl.x,f.z-pl.z);
+    if(d<60&&!(G.trialHint||(G.trialHint={}))[T.id]){ G.trialHint[T.id]=1; toast('🏁 Zeitfahrt „'+T.name+'“: im grünen Kreis anhalten zum Starten'); }
+    if(d<7&&Math.abs(pl.v)<1.5&&!(G.trialCool>0)){ const to=T.to(); if(!to) continue; const L=routeLen(f,to);
+      G.trial={def:T,t:-3,gold:L/19,silver:L/15,bronze:L/11}; toast('🏁 '+T.name+' · 3 … 2 … 1 … los!'); Audio_.chime(); UI.objTitle.textContent='Zeitfahrt: '+T.name; break; } }
+  G.trialCool=Math.max(0,(G.trialCool||0)-dt); }
+function endTrial(){ G.trial=null; G.trialCool=8; const M=MISSIONS[G.mission]; if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; } else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; } }
+function drawTrialMarkers(t,pl){ if(G.trial||!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; if(Math.hypot(f.x-pl.x,f.z-pl.z)>380) continue; const p=.7+.3*Math.sin(t*2.5);
+  P(MESHIDX.cylY,f.x,.15,f.z,0,10,.05,10,MAT.EMI,.3,1,.55,.9*p); P(MESHIDX.cylY,f.x,18,f.z,0,.9,36,.9,MAT.EMI,.3,1,.55,.8*p); } }
+function drawTrialSpots(g,rel,z){ if(!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; const q=rel(f.x,f.z); g.fillStyle='#5dff9a'; g.fillRect(q[0]-4/z,q[1]-4/z,8/z,8/z); } }
 /* ===== Settings, key bindings, save games, options menu ===== */
 const PRESETS={
  niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8},
@@ -3094,7 +3154,7 @@ let wakeL=null; function keepAwake(){ try{ if(isTouch&&navigator.wakeLock&&!docu
 function goImmersive(){ if(!isTouch) return; try{ const d=document.documentElement, p=d.requestFullscreen&&d.requestFullscreen({navigationUI:'hide'});
     if(p&&p.then) p.then(()=>{ try{ screen.orientation.lock('landscape').catch(()=>{}); }catch(_){} }).catch(()=>{}); }catch(_){} keepAwake(); }
 function toggleMute(){ SET.snd.mute=!SET.snd.mute; saveSettings(); Audio_.setMuted(SET.snd.mute); $('btnMute').textContent=SET.snd.mute?'✕':'♪'; }
-function togglePause(){ if(G.state==='drive'){ G.state='pause'; $('pauseO').hidden=false; UI.bark.classList.remove('show'); Audio_.setEngine(0,false); }
+function togglePause(){ if(G.state==='drive'){ G.state='pause'; $('pauseO').hidden=false; try{ renderAlbum(); updatePaintBtn(); }catch(e){ console.warn(e); } UI.bark.classList.remove('show'); Audio_.setEngine(0,false); }
   else if(G.state==='pause'){ G.state='drive'; $('pauseO').hidden=true; Audio_.resume(); } }
 function toggleMap(){ if(G.state==='drive'){ G.state='map'; UI.mapO.hidden=false; drawBigMap(); } else if(G.state==='map'){ G.state='drive'; UI.mapO.hidden=true; } }
 
@@ -3104,7 +3164,7 @@ function toggleMap(){ if(G.state==='drive'){ G.state='map'; UI.mapO.hidden=false
   let tipN=(Math.random()*TIPS.length)|0; const showTip=()=>{ const el=$('ldTip'); if(el) el.innerHTML=TIPS[tipN++%TIPS.length]; }; showTip(); const tipT=setInterval(showTip,3800);
   const step=async(t,pct)=>{ $('btnStart').textContent=t; const st=$('ldStep'); if(st){ st.textContent=t; $('ldBar').style.width=pct+'%'; $('ldPct').textContent=pct+' %'; $('ldBarWrap').setAttribute('aria-valuenow',pct); } await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); };
   for(const id of lockBtns){ const b=$(id); if(b) b.disabled=true; }
-  try{ initUI(); loadStreetview(); await step('Grafik wird gestartet …',8); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30); initModels(); buildPaints(); updatePaintBtn(); await step('Die Städte werden gebaut …',48); buildWorld({lamp:[1,.72,.42]}); genCafes(); await step('Karte wird gezeichnet …',86); buildMapImage();
+  try{ initUI(); loadStreetview(); await step('Grafik wird gestartet …',8); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30); initModels(); buildPaints(); updatePaintBtn(); loadPhotoImgs(); await step('Die Städte werden gebaut …',48); buildWorld({lamp:[1,.72,.42]}); genCafes(); await step('Karte wird gezeichnet …',86); buildMapImage();
     R.scale=SET.gfx.scale*Math.min(window.devicePixelRatio||1,SET.gfx.dprCap||1.5); applySettings();
     if(R.fallback&&!window.__manual) setTimeout(()=>{ if(!window.__manual) toast('Hinweis: Dein Browser rechnet die Grafik ohne Grafikchip. Das Spiel passt sich an, bleibt aber langsamer.'); },2500);
     placeAtStart(); G.state='title'; G.camMode='orbit'; G.hour=18.6; await step('Bereit',100); requestAnimationFrame(t=>{ last=t; frame(t); });

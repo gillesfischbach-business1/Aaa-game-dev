@@ -17,12 +17,13 @@ const PAINTS=[
  {name:'Belval-Rost',col:[.42,.16,.08],need:2},
  {name:'Pont-Violet-Lila',col:[.22,.07,.32],need:4},
  {name:'Mitternachtsblau',col:[.04,.07,.2],need:6},
- {name:'Lichtturm-Gold',col:[.62,.44,.14],need:8}];
+ {name:'Lichtturm-Gold',col:[.62,.44,.14],need:8},
+ {name:'Rennschwarz',col:[.02,.02,.025],need:0,gold:3}];
 let VAN_PAINT=[];
 function buildPaints(){ const w=BMAT.paint_white[1]; VAN_PAINT=PAINTS.map(p=>!p.col?VAN_P:VAN_P.map(q=>(q[8]===w[0]&&q[9]===w[1]&&q[10]===w[2])?Object.assign(q.slice(),{8:p.col[0],9:p.col[1],10:p.col[2]}):q)); }
 function vanPaintParts(){ return VAN_PAINT[G.paint|0]||VAN_P; }
 function photosTaken(){ return (G.photos||(G.photos=[])).length; }
-function paintUnlocked(k){ return photosTaken()>=PAINTS[k].need; }
+function paintUnlocked(k){ return photosTaken()>=PAINTS[k].need&&trialMedals().gold>=(PAINTS[k].gold||0); }
 function cyclePaint(){ if(G.state!=='drive'&&G.state!=='pause') return; const n=PAINTS.length; let k=G.paint|0;
   for(let s=1;s<=n;s++){ const c=(k+s)%n; if(paintUnlocked(c)){ k=c; break; } }
   if(k===(G.paint|0)){ toast('Noch keine weitere Lackierung. Macht Fotos an Miras Fotoplätzen.'); return; }
@@ -32,9 +33,9 @@ function updatePaintBtn(){ const b=$('btnPaint'); if(b) b.textContent='Lackierun
 function updatePhotos(dt,pl){ const got=G.photos||(G.photos=[]);
   for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const d=Math.hypot(p.x-pl.x,p.z-pl.z);
     if(d<55&&!(G.spotHint||(G.spotHint={}))[s.id]){ G.spotHint[s.id]=1; toast('📷 Fotoplatz in der Nähe: '+s.name+'. Kurz anhalten.'); }
-    if(d<14&&Math.abs(pl.v)<2.5){ got.push(s.id); G.flash=.7; Audio_.chime(); bark(s.w,s.t); G.barkT=Math.max(G.barkT,15);
+    if(d<14&&Math.abs(pl.v)<2.5){ got.push(s.id); takeSnap(s.id); setTimeout(()=>{ G.flash=.7; },120); Audio_.chime(); bark(s.w,s.t); G.barkT=Math.max(G.barkT,15);
       const n=got.length; setTimeout(()=>{ toast('📷 Foto '+n+' von '+PHOTO_SPOTS.length+': '+s.name); },1200);
-      const un=PAINTS.find(q=>q.need===n); if(un) setTimeout(()=>{ toast('Neue Lackierung für Fidèle: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')); Audio_.chime(); },3600);
+      const un=PAINTS.find(q=>q.need===n&&!q.gold); if(un) setTimeout(()=>{ toast('Neue Lackierung für Fidèle: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')); Audio_.chime(); },3600);
       if(n===PHOTO_SPOTS.length) setTimeout(()=>bark('mira','Alle Fotos! Das Album ist voll. Das ist das schönste Geschenk, Léo.'),7000);
       setTimeout(autosave,500); } } }
 function drawPhotoSpots(g,rel,z){ const got=G.photos||[]; for(const s of PHOTO_SPOTS){ if(got.includes(s.id)) continue; const p=s.at(); if(!p) continue; const q=rel(p.x,p.z);
@@ -56,3 +57,51 @@ function updateHints(pl){ if(G.state!=='drive'||G.tut>=0&&G.tut<TUT.length) retu
   if(!H.boost&&G.light>=5){ H.boost=1; toast(isTouch?'5 Funken! Tippe LICHT für einen Lichtstoß':'5 Funken! Leertaste = Lichtstoß'); }
   else if(!H.map&&G.mission>=2){ H.map=1; toast(isTouch?'Tipp: ⌖ oben zeigt die große Karte':'Tipp: K zeigt die große Karte mit beiden Städten'); }
   else if(!H.photo&&G.mission>=1&&photosTaken()===0&&G.playT>240){ H.photo=1; toast('Tipp: Blaue Punkte auf der Karte sind Miras Fotoplätze. Dort gibt es Belohnungen.'); } }
+
+/* ---------- photo snapshots for the album: the real picture on screen at that moment ---------- */
+G.photoImg=G.photoImg||{};
+function loadPhotoImgs(){ for(const s of PHOTO_SPOTS){ try{ const v=localStorage.getItem('ldr_photo_'+s.id); if(v) G.photoImg[s.id]=v; }catch(e){} } }
+function takeSnap(id){ try{ renderNow(d=>{ try{ const cv=document.createElement('canvas'); cv.width=d.w; cv.height=d.h; const cx=cv.getContext('2d'); const im=cx.createImageData(d.w,d.h); const bgra=/^bgra/.test(d.fmt||'');
+    for(let y=0;y<d.h;y++){ const ro=y*d.bpr, wo=y*d.w*4; for(let x=0;x<d.w;x++){ const i=ro+x*4, o=wo+x*4; im.data[o]=d.data[i+(bgra?2:0)]; im.data[o+1]=d.data[i+1]; im.data[o+2]=d.data[i+(bgra?0:2)]; im.data[o+3]=255; } }
+    cx.putImageData(im,0,0); const sm=document.createElement('canvas'); sm.width=360; sm.height=Math.round(360*d.h/d.w); sm.getContext('2d').drawImage(cv,0,0,sm.width,sm.height);
+    const url=sm.toDataURL('image/jpeg',.72); G.photoImg[id]=url; try{ localStorage.setItem('ldr_photo_'+id,url); }catch(e){} }catch(e){ console.warn('snap',e); } }); }catch(e){} }
+/* ---------- album and progress in the pause menu ---------- */
+function renderAlbum(){ let w=$('pauseAlbum'); const card=document.querySelector('#pauseO .card'); if(!card) return;
+  if(!w){ w=document.createElement('div'); w.id='pauseAlbum'; card.insertBefore(w,card.querySelector('.row')); }
+  const M=MISSIONS[G.mission], ch=M?M.ch:4, got=G.photos||[], gold=trialMedals().gold, nPaint=PAINTS.filter((p,k)=>paintUnlocked(k)).length;
+  let h='<div class="prog"><div><b>'+(M?'Kapitel '+ch+' von 4':'Freie Fahrt')+'</b><small>'+(M?CHAPTERS[ch]:'Geschichte beendet')+'</small></div><div><b>'+got.length+' / '+PHOTO_SPOTS.length+'</b><small>Fotos</small></div><div><b>'+nPaint+' / '+PAINTS.length+'</b><small>Lackierungen</small></div><div><b>'+trialMedals().all+' / '+TRIALS.length+'</b><small>Zeitfahrten ('+gold+' Gold)</small></div><div><b>'+G.total+'</b><small>Funken gesammelt</small></div></div>';
+  h+='<div class="eyebrow" style="margin:14px 0 8px;color:var(--gold)">Miras Album</div><div class="album mini">';
+  for(const s of PHOTO_SPOTS){ const ok=got.includes(s.id), img=ok&&G.photoImg[s.id];
+    h+='<figure class="polaroid'+(ok?'':' todo')+'">'+(img?'<img src="'+img+'" alt="">':'<div class="ph">'+(ok?'📷':'?')+'</div>')+'<span>'+(ok?s.name:'noch offen')+'</span></figure>'; }
+  w.innerHTML=h+'</div>'; }
+/* ---------- time trials: replay value after chapter 1 ---------- */
+const TRIALS=[
+ {id:'belval',name:'Hochofen-Sprint',from:()=>LM.belval&&{x:LM.belval.x+30,z:LM.belval.z},to:()=>LM.furnace},
+ {id:'altstadt',name:'Altstadt-Kurven',from:()=>LM.bar,to:()=>LM.cathedral},
+ {id:'autobahn',name:'A-Route Vollgas',from:()=>({x:MOTORWAY.x0+30,z:4}),to:()=>({x:MOTORWAY.x1-30,z:4})},
+ {id:'backstein',name:'Backstein-Rallye',from:()=>LM.station,to:()=>LM.licht&&{x:LM.licht.x,z:LM.licht.z-42}}];
+function trialBest(){ try{ return JSON.parse(localStorage.getItem('ldr_trials')||'{}'); }catch(e){ return {}; } }
+function trialMedals(){ const b=trialBest(); let gold=0, all=0; for(const t of TRIALS){ const r=b[t.id]; if(r&&r.medal){ all++; if(r.medal==='Gold') gold++; } } return {gold,all}; }
+function routeLen(a,b){ const r=findRoute(a.x,a.z,b.x,b.z)||[]; let L=0, p=a; for(const n of r){ L+=Math.hypot(n.x-p.x,n.z-p.z); p=n; } return L+Math.hypot(b.x-p.x,b.z-p.z); }
+function trialsOpen(){ return G.mission>=2&&!G.event; }
+function updateTrials(dt,pl){
+  if(G.trial){ const T=G.trial; T.t+=dt; if(T.t<0){ pl.v=0; setT(UI.objText,'Start in '+Math.ceil(-T.t)+' …'); return; } const to=T.def.to(); const d=Math.hypot(to.x-pl.x,to.z-pl.z);
+    setT(UI.objText,'Zeit: '+T.t.toFixed(1)+' s · Gold unter '+T.gold.toFixed(0)+' s · noch '+Math.round(d)+' m');
+    if(d<14){ const medal=T.t<=T.gold?'Gold':T.t<=T.silver?'Silber':T.t<=T.bronze?'Bronze':''; const b=trialBest(), old=b[T.def.id]; let rec=false;
+      if(!old||T.t<old.t){ b[T.def.id]={t:+T.t.toFixed(2),medal:medal||(old&&old.medal)||''}; if(old&&old.medal&&medal&&['Bronze','Silber','Gold'].indexOf(old.medal)>['Bronze','Silber','Gold'].indexOf(medal)) b[T.def.id].medal=old.medal; rec=!!old; try{ localStorage.setItem('ldr_trials',JSON.stringify(b)); }catch(e){} }
+      toast((medal?'🏅 '+medal+'! ':'Ziel! ')+T.def.name+': '+T.t.toFixed(1)+' s'+(rec?' · neuer Rekord':''));
+      bark(medal==='Gold'?'mira':'leo',medal==='Gold'?'Gold! Léo, du fährst wie Opa mit Lieferverspätung.':medal?'Nicht schlecht. Aber da geht noch was.':'Zu langsam. Noch mal?'); G.barkT=Math.max(G.barkT,15); Audio_.chime();
+      const un=PAINTS.find(q=>q.gold&&q.gold===trialMedals().gold&&medal==='Gold'); if(un) setTimeout(()=>toast('Neue Lackierung: '+un.name+(isTouch?' (Pause → Lackierung)':' (Taste L)')),3000);
+      endTrial(); }
+    else if(T.t>T.bronze*2){ toast('Zeitfahrt abgebrochen. Probiert es noch einmal.'); endTrial(); }
+    return; }
+  if(!trialsOpen()) return;
+  for(const T of TRIALS){ const f=T.from(); if(!f) continue; const d=Math.hypot(f.x-pl.x,f.z-pl.z);
+    if(d<60&&!(G.trialHint||(G.trialHint={}))[T.id]){ G.trialHint[T.id]=1; toast('🏁 Zeitfahrt „'+T.name+'“: im grünen Kreis anhalten zum Starten'); }
+    if(d<7&&Math.abs(pl.v)<1.5&&!(G.trialCool>0)){ const to=T.to(); if(!to) continue; const L=routeLen(f,to);
+      G.trial={def:T,t:-3,gold:L/19,silver:L/15,bronze:L/11}; toast('🏁 '+T.name+' · 3 … 2 … 1 … los!'); Audio_.chime(); UI.objTitle.textContent='Zeitfahrt: '+T.name; break; } }
+  G.trialCool=Math.max(0,(G.trialCool||0)-dt); }
+function endTrial(){ G.trial=null; G.trialCool=8; const M=MISSIONS[G.mission]; if(M){ UI.objTitle.textContent=M.title; UI.objText.textContent=M.text; } else { UI.objTitle.textContent='Freie Fahrt'; UI.objText.textContent='Erkundet beide Städte, sammelt Funken und fahrt Zeitfahrten.'; } }
+function drawTrialMarkers(t,pl){ if(G.trial||!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; if(Math.hypot(f.x-pl.x,f.z-pl.z)>380) continue; const p=.7+.3*Math.sin(t*2.5);
+  P(MESHIDX.cylY,f.x,.15,f.z,0,10,.05,10,MAT.EMI,.3,1,.55,.9*p); P(MESHIDX.cylY,f.x,18,f.z,0,.9,36,.9,MAT.EMI,.3,1,.55,.8*p); } }
+function drawTrialSpots(g,rel,z){ if(!trialsOpen()) return; for(const T of TRIALS){ const f=T.from(); if(!f) continue; const q=rel(f.x,f.z); g.fillStyle='#5dff9a'; g.fillRect(q[0]-4/z,q[1]-4/z,8/z,8/z); } }
