@@ -4,11 +4,13 @@
    Flags (G.flags): bond = Léo und Mira, trust = Vertrauen zu Valère, poster/noemie/promise = was ihr über Noémie wisst. */
 const NAMES={leo:'Léo',mira:'Mira',val:'Valère',narr:''};
 const IMG={belval:'assets/panel_belval.jpg',bruecke:'assets/panel_bruecke.jpg',bar:'assets/panel_bar.jpg',abend:'assets/panel_abend.jpg',glut:'assets/glutplatz.jpg',monaco:'assets/monaco.jpg'};
-/* Optional photos from Google Street View, downloaded only on Gilles' PC (tools/streetview_holen.py -> assets/local/sv/, never uploaded).
+/* Optional photos of the real places from Mapillary (CC BY-SA 4.0, tools/mapillary_holen.py) or Street View (tools/streetview_holen.py),
+   stored only on Gilles' PC in assets/local/sv/ (never uploaded). credits.js names the Mapillary photographer for each photo.
    A line with sv:'key' shows that photo when the file exists; otherwise the line simply has no photo. */
 const SV_KEYS=['hochofen','bruecke','grund','kathedrale','bahnhof','kanal','glow','lichtturm','autobahn'];
 const SV_OK={};
-function loadStreetview(){ for(const k of SV_KEYS){ const im=new Image(); im.onload=()=>{ SV_OK[k]='assets/local/sv/'+k+'.jpg'; }; im.onerror=()=>{}; im.src='assets/local/sv/'+k+'.jpg'; } }
+function loadStreetview(){ try{ const sc=document.createElement('script'); sc.src='assets/local/sv/credits.js'; sc.onerror=()=>{}; document.head.appendChild(sc); }catch(e){}
+  for(const k of SV_KEYS){ const im=new Image(); im.onload=()=>{ SV_OK[k]='assets/local/sv/'+k+'.jpg'; }; im.onerror=()=>{}; im.src='assets/local/sv/'+k+'.jpg'; } }
 const F=()=>G.flags||(G.flags={});
 const STORY={
  prologue:[
