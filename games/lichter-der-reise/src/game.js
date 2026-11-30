@@ -155,10 +155,14 @@ function tryBoost(){ if(G.boostT>0||G.light<5||G.state!=='drive') return; G.ligh
 // ---------- input ----------
 const keys={}; let touchL=false,touchR=false,touchUp=false,touchDn=false,gpA=false;
 const isTouch=(typeof matchMedia!=='undefined'&&matchMedia('(pointer:coarse)').matches)||(typeof window!=='undefined'&&'ontouchstart' in window);
-function readInput(){ const K=SET.ctl.keys; let s=0,th=0,br=0; if(keys['arrowleft']||keys[K.left]||touchL) s-=1; if(keys['arrowright']||keys[K.right]||touchR) s+=1;
+function readInput(dt=1/60){ const K=SET.ctl.keys; let s=0,th=0,br=0; G.padSteer=false; if(keys['arrowleft']||keys[K.left]||touchL) s-=1; if(keys['arrowright']||keys[K.right]||touchR) s+=1;
   if(keys['arrowup']||keys[K.up]||touchUp) th=1; if(keys['arrowdown']||keys[K.down]||touchDn) br=1;
-  const gps=navigator.getGamepads?navigator.getGamepads():[]; for(const gp of gps){ if(gp&&gp.connected){ if(Math.abs(gp.axes[0])>SET.ctl.deadzone) s=gp.axes[0]; const rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0; if(rt>.05) th=rt; if(lt>.05) br=lt;
+  const gps=navigator.getGamepads?navigator.getGamepads():[]; for(const gp of gps){ if(gp&&gp.connected){ G.padSteer=Math.abs(gp.axes[0])>SET.ctl.deadzone; if(G.padSteer) s=gp.axes[0]; const rt=gp.buttons[7]?gp.buttons[7].value:0, lt=gp.buttons[6]?gp.buttons[6].value:0; if(rt>.05) th=rt; if(lt>.05) br=lt;
     const a=gp.buttons[0]&&gp.buttons[0].pressed; if(a&&!gpA) tryBoost(); gpA=a; G.gpHB=!!(gp.buttons[1]&&gp.buttons[1].pressed)||!!(gp.buttons[5]&&gp.buttons[5].pressed); } }
+  /* keys and touch buttons are on/off: instead of jumping to full lock, the steering builds up over about a third of a second
+     and comes back to centre quickly, so small corrections are possible (gamepad sticks stay direct) */
+  if(!G.padSteer){ const want=s, cur=G.steerSm||0, back=want===0||Math.sign(want)!==Math.sign(cur), rate=back?7:(isTouch?2.6:3.4);
+    G.steerSm=cur+clamp(want-cur,-rate*dt,rate*dt); s=G.steerSm; }
   return [clamp(s*SET.ctl.steer,-1,1),th,br]; }
 
 // ---------- update ----------
@@ -173,7 +177,7 @@ function update(dt){
   G.flash=Math.max(0,G.flash-dt*2.5); G.shake=Math.max(0,G.shake-dt*2.2);
   const pl=G.player; if(!pl) return;
   if(G.state==='drive'){
-    const [s,th,br]=readInput(); G.boostT=Math.max(0,G.boostT-dt);
+    const [s,th,br]=readInput(dt); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
     const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
     // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
@@ -235,12 +239,15 @@ function currentTarget(){ if(G.event==='glow') return LM.glow; if(G.trial) retur
 let mapImg=null; const MAPS=.42, MAPB={x0:-540,z0:-540,x1:2360,z1:540};
 function buildMapImage(){ try{ const w=Math.ceil((MAPB.x1-MAPB.x0)*MAPS), h=Math.ceil((MAPB.z1-MAPB.z0)*MAPS); const cv=(typeof OffscreenCanvas!=='undefined')?new OffscreenCanvas(w,h):Object.assign(document.createElement('canvas'),{width:w,height:h});
   const g=cv.getContext('2d'); if(!g) return; g.fillStyle='#1b2418'; g.fillRect(0,0,w,h);
-  const col={block:'#3a3530',park:'#24402a',industry:'#4a3326',valley:'#14301c',water:'#1d4a66',plaza:'#7a3a18',road:'#9a968e'};
-  for(const k of ['block','park','industry','valley','water','plaza','road']) for(const r of mapItems) if(r.kind===k){ g.fillStyle=col[k]; mapPoly(g,r); }
+  const col={plaza2:'#2c2a27',block:'#3a3530',park:'#24402a',industry:'#4a3326',valley:'#14301c',water:'#1d4a66',plaza:'#7a3a18',path:'#6a665e',road:'#9a968e'};
+  for(const k of ['plaza2','block','park','industry','valley','water','plaza','path','road']) for(const r of mapItems) if(r.kind===k){ g.fillStyle=col[k]; mapPoly(g,r); }
   g.fillStyle='rgba(255,255,255,.75)'; g.font='bold 22px Arial'; g.fillText('LUXEMBURG',(-120-MAPB.x0)*MAPS,(-440-MAPB.z0)*MAPS+18); g.fillText('EINDHOVEN',(1820-MAPB.x0)*MAPS,(-360-MAPB.z0)*MAPS); mapImg=cv; }catch(e){ mapImg=null; } }
 // maps show the bent world: outlines are warped point by point
 function wpt(x,z){ WARP(x,z); return [WP.x,WP.z]; }
-function mapPoly(g,r){ const pts=[]; const nx=Math.max(1,Math.ceil((r.x1-r.x0)/20)), nz=Math.max(1,Math.ceil((r.z1-r.z0)/20));
+function mapPoly(g,r){ const W=(x,z)=>{ const q=wpt(x,z); return [(q[0]-MAPB.x0)*MAPS,(q[1]-MAPB.z0)*MAPS]; };
+  if(r.line){ g.beginPath(); r.line.forEach((p,k)=>{ const q=W(p[0],p[1]); if(k) g.lineTo(q[0],q[1]); else g.moveTo(q[0],q[1]); }); g.strokeStyle=g.fillStyle; g.lineWidth=Math.max(1,r.w*MAPS); g.lineCap='round'; g.lineJoin='round'; g.stroke(); return; }
+  if(r.pts){ g.beginPath(); r.pts.forEach((p,k)=>{ const q=W(p[0],p[1]); if(k) g.lineTo(q[0],q[1]); else g.moveTo(q[0],q[1]); }); g.closePath(); g.fill(); return; }
+  const pts=[]; const nx=Math.max(1,Math.ceil((r.x1-r.x0)/20)), nz=Math.max(1,Math.ceil((r.z1-r.z0)/20));
   for(let i=0;i<nx;i++) pts.push([r.x0+(r.x1-r.x0)*i/nx,r.z0]); for(let j=0;j<nz;j++) pts.push([r.x1,r.z0+(r.z1-r.z0)*j/nz]);
   for(let i=nx;i>0;i--) pts.push([r.x0+(r.x1-r.x0)*i/nx,r.z1]); for(let j=nz;j>0;j--) pts.push([r.x0,r.z0+(r.z1-r.z0)*j/nz]);
   g.beginPath(); pts.forEach(([x,z],k)=>{ const q=wpt(x,z); const X=(q[0]-MAPB.x0)*MAPS, Z=(q[1]-MAPB.z0)*MAPS; if(k) g.lineTo(X,Z); else g.moveTo(X,Z); }); g.closePath(); g.fill(); g.strokeStyle=g.fillStyle; g.lineWidth=1; g.stroke(); }
