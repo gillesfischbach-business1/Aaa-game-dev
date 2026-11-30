@@ -7,7 +7,7 @@ const PRESETS={
  hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16},
  ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22}};
 const DEFAULTS={
- gfx:{preset:'hoch',scale:1.0,adaptive:true,shadows:2048,msaa:true,viewDist:560,bloom:1,exposure:0,fov:0,vignette:true,grain:true,traffic:16,fps:false},
+ gfx:{preset:'hoch',scale:1.0,adaptive:true,shadows:2048,msaa:true,viewDist:560,bloom:1,exposure:0,fov:0,vignette:true,grain:true,traffic:16,fps:false,fxaa:true},
  snd:{master:.85,music:.45,engine:.8,fx:.8,amb:.6,mute:false},
  ctl:{keys:{up:'w',down:'s',left:'a',right:'d',boost:' ',swap:'c',map:'k',pause:'p',options:'o'},steer:1,camDist:1,camHeight:1,touchSize:1,deadzone:.15,unit:'kmh'},
  game:{autosave:true,timeSpeed:1,textSpeed:50}};
@@ -73,7 +73,7 @@ function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b
     h+=row('Auflösung',slider('o_scale',.5,2,.05,g.scale,v=>Math.round(v*100)+' %'),'Renderauflösung relativ zum Bildschirm');
     h+=row('Automatische Auflösung',toggle('o_adaptive',g.adaptive),'Senkt die Auflösung, wenn es ruckelt');
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
-    h+=row('Kantenglättung',toggle('o_msaa',g.msaa),'4× MSAA');
+    h+=row('Kantenglättung (FXAA)',toggle('o_fxaa',g.fxaa!==false),'Glättet Kanten auf jeder Stufe, kostet kaum Leistung'); h+=row('Kantenglättung stark',toggle('o_msaa',g.msaa),'4× MSAA, braucht eine starke Grafikkarte');
     h+=row('Sichtweite',slider('o_view',250,900,10,g.viewDist,v=>v+' m'));
     h+=row('Verkehrsdichte',slider('o_traffic',0,30,1,g.traffic,v=>v+' Autos'));
     h+=row('Leuchten (Bloom)',slider('o_bloom',0,2,.05,g.bloom,pct));
@@ -103,7 +103,7 @@ function bindOptions(){ const on=(id,ev,fn)=>{ const e=$(id); if(e) e.addEventLi
   const custom=()=>{ SET.gfx.preset='custom'; const p=$('o_preset'); if(p) p.value='custom'; };
   on('o_preset','change',e=>{ const p=PRESETS[e.target.value]; SET.gfx.preset=e.target.value; if(p){ delete SET.gfx.dprCap; delete SET.gfx.fpsCap; delete SET.gfx.minScale; Object.assign(SET.gfx,p); } applySettings(); saveSettings(); renderOptions(); });
   num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); });
-  chk('o_msaa',v=>{ SET.gfx.msaa=v; custom(); }); num('o_view',v=>SET.gfx.viewDist=v,custom); num('o_traffic',v=>SET.gfx.traffic=v,custom); num('o_bloom',v=>SET.gfx.bloom=v,custom);
+  chk('o_msaa',v=>{ SET.gfx.msaa=v; custom(); }); chk('o_fxaa',v=>{ SET.gfx.fxaa=v; }); num('o_view',v=>SET.gfx.viewDist=v,custom); num('o_traffic',v=>SET.gfx.traffic=v,custom); num('o_bloom',v=>SET.gfx.bloom=v,custom);
   num('o_exposure',v=>SET.gfx.exposure=v); num('o_fov',v=>SET.gfx.fov=v); chk('o_vignette',v=>SET.gfx.vignette=v); chk('o_grain',v=>SET.gfx.grain=v); chk('o_fps',v=>SET.gfx.fps=v);
   for(const k of ['master','music','engine','fx','amb']) num('o_'+k,v=>SET.snd[k]=v); chk('o_mute',v=>SET.snd.mute=v);
   on('o_ownPick','click',()=>$('o_ownFile').click()); on('o_ownFile','change',async e=>{ const n=await Audio_.ownSave(e.target.files); toast(n?n+' eigene'+(n>1?' Lieder':'s Lied')+' geladen':'Keine Musikdatei erkannt'); renderOptions(); }); on('o_ownDel','click',async()=>{ await Audio_.ownClear(); toast('Eigene Musik entfernt'); renderOptions(); }); on('o_next','click',()=>{ if(Audio_.song) Audio_.playSong(1); });

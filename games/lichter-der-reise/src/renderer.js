@@ -69,7 +69,7 @@ async function initGPU(canvas){
   R.cmp=device.createSampler({compare:'less',magFilter:'linear',minFilter:'linear'});
   R.sceneBuf=device.createBuffer({size:592*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.instBuf=device.createBuffer({size:MAXI*64,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
-  R.compBuf=device.createBuffer({size:48,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.compBuf=device.createBuffer({size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.shadowSize=2048; R.shadow=device.createTexture({size:[R.shadowSize,R.shadowSize],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   // atlas
   R.atlas=device.createTexture({size:[ATLAS_W,ATLAS_H],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
@@ -125,7 +125,7 @@ function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.c
   R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:TEX.hdr.createView()},{binding:1,resource:TEX.mips[0].createView()},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}}]});
   R.needResize=false; }
 
-const sceneF=new Float32Array(592), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(12);
+const sceneF=new Float32Array(592), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(16);
 const instAll=new Float32Array(MAXI*16);
 /* cam: {pos,tgt,fov}; env: current environment; post: {exposure,bloom,flash,fade,sat,tint,vignette} */
 function renderFrame(cam,env,time,post,shadowCenter,snapCb){
@@ -156,7 +156,7 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let m=0;m<lists.length;m++){ const L=lists[m]; glF.push(off); if(L.ngl&&off+L.ngl<=MAXI){ instAll.set(L.gl.subarray(0,L.ngl*16),off*16); off+=L.ngl; } }
   const ctF=[]; for(let m=0;m<lists.length;m++){ const L=lists[m]; ctF.push(off); if(L.nct&&off+L.nct<=MAXI){ instAll.set(L.ct.subarray(0,L.nct*16),off*16); off+=L.nct; } else L.nct=0; }
   if(off) d.queue.writeBuffer(R.instBuf,0,instAll,0,off*16);
-  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette]);
+  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette, (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0,0,0,0]);
   d.queue.writeBuffer(R.compBuf,0,compF);
   const enc=d.createCommandEncoder();
   const drawList=(pass,glass,shadow)=>{ for(let m=0;m<lists.length;m++){ const L=lists[m]; const n=glass?L.ngl:(shadow&&CULL.on)?L.nsh:L.nop; if(!n)continue; if(shadow&&(m===MESHIDX.quad||m===MESHIDX.sphLo)) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,n,0,0,glass?glF[m]:opF[m]); } };

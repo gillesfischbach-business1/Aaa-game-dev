@@ -413,14 +413,30 @@ struct VO{ @builtin(position) pos:vec4f, @location(0) uv:vec2f };
 @group(0) @binding(0) var hdr:texture_2d<f32>;
 @group(0) @binding(1) var blm:texture_2d<f32>;
 @group(0) @binding(2) var smp:sampler;
-@group(0) @binding(3) var<uniform> C:array<vec4f,3>; // [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette]
+@group(0) @binding(3) var<uniform> C:array<vec4f,4>; // [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette] [fxaa on,-,-,-]
 fn aces(x:vec3f)->vec3f{
   let m1=mat3x3f(vec3f(0.59719,0.07600,0.02840),vec3f(0.35458,0.90834,0.13383),vec3f(0.04823,0.01566,0.83777));
   let m2=mat3x3f(vec3f(1.60475,-0.10208,-0.00327),vec3f(-0.53108,1.10813,-0.07276),vec3f(-0.07367,-0.00605,1.07602));
   let v=m1*x; let a=v*(v+0.0245786)-0.000090537; let b=v*(0.983729*v+0.4329510)+0.238081; return clamp(m2*(a/b),vec3f(0.0),vec3f(1.0)); }
+/* FXAA (edge smoothing after Lottes): edges are found on the tone-mapped brightness, then the HDR colour is blended along the edge.
+   Nine texture reads per pixel, cheap enough for older graphics cards; works on every graphics level, also without MSAA. */
+fn lum(c:vec3f)->f32{ return dot(aces(c*C[0].x*C[2].rgb),vec3f(0.299,0.587,0.114)); }
+fn fxaa(uv:vec2f,cM:vec3f)->vec3f{
+  let px=1.0/vec2f(textureDimensions(hdr));
+  let lNW=lum(textureSampleLevel(hdr,smp,uv+vec2f(-1.0,-1.0)*px,0.0).rgb); let lNE=lum(textureSampleLevel(hdr,smp,uv+vec2f(1.0,-1.0)*px,0.0).rgb);
+  let lSW=lum(textureSampleLevel(hdr,smp,uv+vec2f(-1.0,1.0)*px,0.0).rgb); let lSE=lum(textureSampleLevel(hdr,smp,uv+vec2f(1.0,1.0)*px,0.0).rgb); let lM=lum(cM);
+  let lMin=min(lM,min(min(lNW,lNE),min(lSW,lSE))); let lMax=max(lM,max(max(lNW,lNE),max(lSW,lSE)));
+  if(lMax-lMin<max(0.0312,lMax*0.125)){ return cM; }
+  var dir=vec2f(-((lNW+lNE)-(lSW+lSE)),(lNW+lSW)-(lNE+lSE));
+  let red=max((lNW+lNE+lSW+lSE)*0.03125,1.0/128.0); let rcp=1.0/(min(abs(dir.x),abs(dir.y))+red);
+  dir=clamp(dir*rcp,vec2f(-8.0),vec2f(8.0))*px;
+  let a=0.5*(textureSampleLevel(hdr,smp,uv+dir*(1.0/3.0-0.5),0.0).rgb+textureSampleLevel(hdr,smp,uv+dir*(2.0/3.0-0.5),0.0).rgb);
+  let b=a*0.5+0.25*(textureSampleLevel(hdr,smp,uv-dir*0.5,0.0).rgb+textureSampleLevel(hdr,smp,uv+dir*0.5,0.0).rgb);
+  let lB=lum(b); if(lB<lMin||lB>lMax){ return a; } return b; }
 @fragment fn fs(i:VO)->@location(0) vec4f{
   let uv=i.uv; let cc=uv-0.5; let r2=dot(cc,cc); let ca=C[1].w*r2;
-  let h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,textureSampleLevel(hdr,smp,uv,0.0).g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  var h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,textureSampleLevel(hdr,smp,uv,0.0).g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  if(C[3].x>0.5){ h=fxaa(uv,h); }
   let b=textureSampleLevel(blm,smp,uv,0.0).rgb;
   var col=(h+b*C[0].y)*C[0].x*C[2].rgb;
   col+=vec3f(1.0,0.12,0.05)*C[0].z*(0.3+r2*3.0);
