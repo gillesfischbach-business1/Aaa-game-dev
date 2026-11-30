@@ -56,7 +56,8 @@ const TCOL=[[.55,.05,.06],[.1,.12,.2],[.75,.75,.76],[.15,.3,.5],[.06,.06,.065],[
 function trafficParts(){ if(!TRAFFIC_PARTS){ TRAFFIC_PARTS=[]; let k=0; for(const t of ['kompakt','limo','suv','kompakt']) for(let q=0;q<3;q++) TRAFFIC_PARTS.push(cityParts(t,(k++*3+1)%CAR_COLS.length,false)); } return TRAFFIC_PARTS; }
 function laneOffset(e){ return e.lanes>1?5:2.1; }
 function spawnTraffic(px,pz){ const E=graph.edges; if(!E.length) return;
-  for(let tries=0;tries<12&&TRAFFIC.length<SET.gfx.traffic;tries++){ const e=E[(Math.random()*E.length)|0]; const t=Math.random(); const x=lerp(e.a.x,e.b.x,t), z=lerp(e.a.z,e.b.z,t); const d=Math.hypot(x-px,z-pz);
+  /* lanes 0: footways and old-town alleys, in the route graph but without traffic */
+  for(let tries=0;tries<12&&TRAFFIC.length<SET.gfx.traffic;tries++){ const e=E[(Math.random()*E.length)|0]; if(!e.lanes) continue; const t=Math.random(); const x=lerp(e.a.x,e.b.x,t), z=lerp(e.a.z,e.b.z,t); const d=Math.hypot(x-px,z-pz);
     if(d<90||d>320) continue; const fwd=Math.random()<.5; TRAFFIC.push({e,from:fwd?e.a:e.b,to:fwd?e.b:e.a,t:fwd?t:1-t,v:rr(9,13)*(e.lanes>1?2:1),vmax:rr(9,13)*(e.lanes>1?2.2:1),parts:pick(trafficParts()),x,z,h:0,spin:0,wait:0}); } }
 function updateTraffic(dt,P,others){
   for(let i=TRAFFIC.length-1;i>=0;i--){ const c=TRAFFIC[i];
@@ -68,14 +69,21 @@ function updateTraffic(dt,P,others){
     if(c.blocked>5){ TRAFFIC.splice(i,1); continue; }
     if(c.wait>0){ c.wait-=dt; want=0; }
     c.v+=(want-c.v)*Math.min(1,dt*(want<c.v?3:1)); c.t+=c.v*dt/L; c.spin+=c.v*dt/.32;
-    if(c.t>=1){ const n=c.to; const opts=n.edges.filter(e=>e!==c.e); const e=opts.length?pick(opts):c.e; c.from=n; c.to=e.a===n?e.b:e.a; c.e=e; c.t=0; continue; }
+    if(c.t>=1){ const n=c.to; const opts=n.edges.filter(e=>e!==c.e&&e.lanes); const e=opts.length?pick(opts):c.e; c.from=n; c.to=e.a===n?e.b:e.a; c.e=e; c.t=0; continue; }
     const off=laneOffset(c.e); c.x=lerp(c.from.x,c.to.x,c.t)-uz*off; c.z=lerp(c.from.z,c.to.z,c.t)+ux*off;
     const th=Math.atan2(-ux,-uz); let dh=th-c.h; while(dh>Math.PI) dh-=2*Math.PI; while(dh<-Math.PI) dh+=2*Math.PI; c.h+=dh*Math.min(1,dt*6);
     if(Math.hypot(c.x-P.x,c.z-P.z)>380) TRAFFIC.splice(i,1); }
   // player vs traffic
-  for(const c of TRAFFIC){ const dx=P.x-c.x, dz=P.z-c.z, d=Math.hypot(dx,dz); const V=VEH[P.car]; const rr2=V.half[1]+1.6;
-    if(d<rr2&&d>1e-3){ const nx=dx/d, nz=dz/d; P.x+=nx*(rr2-d)*.7; P.z+=nz*(rr2-d)*.7; const fx=-Math.sin(P.h), fz=-Math.cos(P.h); const vn=(fx*P.v)*nx+(fz*P.v)*nz;
-      if(vn<0){ P.v*=.55; P.bump=Math.max(P.bump,-vn); c.wait=2.5; } } }
+  /* player vs traffic: the traffic car is a box (about 1.9 x 4.4 m), the player's car two circles along its body, like against walls.
+     Before, one big circle of 4 m radius pushed the player away long before the cars touched. */
+  const V=VEH[P.car], pr=V.half[0]+.05, poff=V.half[1]-V.half[0], pfx=-Math.sin(P.h), pfz=-Math.cos(P.h);
+  for(const c of TRAFFIC){ if(Math.hypot(P.x-c.x,P.z-c.z)>9) continue; const cs=Math.cos(c.h), sn=Math.sin(c.h), hw=.95, hl=2.2;
+    for(const s of [-1,1]){ const px=P.x+pfx*poff*s, pz=P.z+pfz*poff*s; const rx=px-c.x, rz=pz-c.z;
+      const lx=rx*cs-rz*sn, lz=rx*sn+rz*cs; /* into the traffic car's own frame (heading c.h, nose along -z) */
+      const qx=clamp(lx,-hw,hw), qz=clamp(lz,-hl,hl); let dx=lx-qx, dz=lz-qz, d=Math.hypot(dx,dz);
+      if(d>=pr) continue; if(d<1e-4){ dx=lx>=0?1:-1; dz=0; d=0; } else { dx/=d; dz/=d; }
+      const wx=dx*cs+dz*sn, wz=-dx*sn+dz*cs, pen=pr-d; P.x+=wx*pen; P.z+=wz*pen;
+      const vn=(pfx*P.v)*wx+(pfz*P.v)*wz; if(vn<0){ P.v*=Math.max(.55,1+vn*.03); P.bump=Math.max(P.bump,-vn); c.wait=2.5; } } }
 }
 
 // ---------- GPS: shortest path over the road graph ----------

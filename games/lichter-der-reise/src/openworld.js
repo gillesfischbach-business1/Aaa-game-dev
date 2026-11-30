@@ -230,9 +230,9 @@ function genValley(env){ const V=VALLEY, cx=(V.x0+V.x1)/2, cz=(V.z0+V.z1)/2, L=V
   for(const j of LUX_BRIDGES){ const z=j*OW.P; const big=j===1;
     S('box',cx,-.6,z,V.x1-V.x0+2,1.2,12,MAT.STONE,[.55,.5,.43]);
     for(const dz of [-6.6,6.6]){ S('box',cx,.6,z+dz,V.x1-V.x0,1.2,.6,MAT.STONE,[.58,.53,.46]); addCol(V.x0,z+dz-.3,V.x1,z+dz+.3); }
-    if(big){ const span=V.x1-V.x0, r=span/2-4, yc=V.floor+6; for(let s2=0;s2<18;s2++){ const a=(s2+.5)/18*Math.PI; S('box',cx+Math.cos(a)*r,yc+Math.sin(a)*r,z,Math.PI*r/18+.3,2.2,10,MAT.STONE,[.56,.52,.45],0,0,0,a-Math.PI/2); }
+    if(big){ const span=V.x1-V.x0, r=span/2-4, yc=V.floor+6, ka=(-1.6-yc)/r; /* the arch stays under the deck: before, its crown rose 6 m above the road and you drove straight through the stone */ for(let s2=0;s2<18;s2++){ const a=(s2+.5)/18*Math.PI; S('box',cx+Math.cos(a)*r,yc+Math.sin(a)*r*ka,z,Math.PI*r/18+.3,2.2,10,MAT.STONE,[.56,.52,.45],0,0,0,Math.atan2(Math.cos(a)*ka,-Math.sin(a))); }
       for(const sx of [-1,1]) S('box',cx+sx*(r+2),(V.floor+yc)/2,z,6,yc-V.floor,10,MAT.STONE,[.5,.46,.4]);
-      for(let k=-3;k<=3;k++){ const ax=cx+k*8; const top=-1.2, bot=yc+Math.sqrt(Math.max(0,r*r-(k*8)*(k*8))); if(top>bot) S('box',ax,(top+bot)/2,z,1.5,top-bot,9,MAT.STONE,[.5,.46,.4]); }
+      for(let k=-3;k<=3;k++){ const ax=cx+k*8; const top=-1.2, bot=yc+ka*Math.sqrt(Math.max(0,r*r-(k*8)*(k*8))); if(top>bot) S('box',ax,(top+bot)/2,z,1.5,top-bot,9,MAT.STONE,[.5,.46,.4]); }
       S('quad',V.x1+2,3,z+7.5,6,1.5,1,MAT.DECAL,[1,1,1],0,0,0,0,SLOT.PONT); LM.bridge={x:cx,z}; }
     else for(const px of [cx-18,cx,cx+18]) S('box',px,(V.floor-1.2)/2,z,5,-V.floor-1.2,9,MAT.STONE,[.5,.46,.4]);
     for(const dz of [-6.6,6.6]) for(let px=V.x0+8;px<V.x1;px+=24){ const o=S('cylY',px,2.1,z+dz,.1,3,.1,MAT.STD,[.05,.05,.05]); const l=S('box',px,3.7,z+dz,.25,.35,.25,MAT.EMI,env.lamp,7); lightAt(l,px,3.4,z+dz*.6,env.lamp,30,16); } }
@@ -273,20 +273,22 @@ function genMotorway(env){ const M=MOTORWAY, cx=(M.x0+M.x1)/2, L=M.x1-M.x0;
 // ---------- city grid ----------
 function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
   const X=i=>C.cx+i*P, Z=j=>C.cz+j*P;
+  // the old town of Luxembourg is built from real map data (altstadt.js): no grid blocks or streets inside that zone
+  const OZ=key==='lux'&&typeof OSM_ALTSTADT!=='undefined', zB=(i,j)=>OZ&&i>=-2&&i<=2&&j>=-5&&j<=-1, zV=(i,j)=>OZ&&i>=-1&&i<=2&&j>=-5&&j<=-1, zH=(i,j)=>OZ&&j>=-4&&j<=-1&&i>=-2&&i<=2, zX=(i,j)=>OZ&&i>=-1&&i<=2&&j>=-4&&j<=-1, zE=(i,j)=>OZ&&i>=-2&&i<=3&&j>=-5&&j<=0;
   // ----- break the grid: some street segments become car-free lanes, so junctions turn into T-junctions and blocks differ -----
   const hsh=(a,b,c)=>{ const v=Math.sin(a*127.1+b*311.7+c*74.7+(key==='lux'?1.3:7.9))*43758.5453; return v-Math.floor(v); };
-  const plain=(i,j)=>{ if(i<-n||i>=n||j<-n||j>=n) return false; if(key==='lux'){ if(i<=-2||j>=3||(i===-1&&j===-3)) return false; return ['center','west','altstadt','kirchberg'].includes(luxDistrict(i,j)); }
+  const plain=(i,j)=>{ if(i<-n||i>=n||j<-n||j>=n||zB(i,j)) return false; if(key==='lux'){ if(i<=-2||j>=3||(i===-1&&j===-3)) return false; return ['center','west','altstadt','kirchberg'].includes(luxDistrict(i,j)); }
     if(j>=0&&j<=2) return false; return ['brick','strijp'].includes(ehvDistrict(i,j)); };
   const remH=new Set(), remV=new Set(), usedN=new Set(), nk=(i,j)=>i+','+j;
   for(let j=-n+1;j<n;j++) for(let i=-n+1;i<n-1;i++){ if(j===0||hsh(i,j,1)>.3) continue; if(!plain(i,j-1)||!plain(i,j)) continue; if(usedN.has(nk(i,j))||usedN.has(nk(i+1,j))) continue; remH.add(nk(i,j)); usedN.add(nk(i,j)); usedN.add(nk(i+1,j)); }
   for(let i=-n+1;i<n;i++) for(let j=-n+1;j<n-1;j++){ if(j===0||j===-1||hsh(i,j,2)>.3) continue; if(!plain(i-1,j)||!plain(i,j)) continue; if(usedN.has(nk(i,j))||usedN.has(nk(i,j+1))) continue; remV.add(nk(i,j)); usedN.add(nk(i,j)); usedN.add(nk(i,j+1)); }
   const squares=new Set(); for(let i=-n+1;i<n-1;i++) for(let j=-n+1;j<n-1;j++) if(plain(i,j)&&hsh(i,j,3)<.09) squares.add(nk(i,j));
   const hasH=(i,j)=>{ // horizontal road on line j between columns i and i+1
-    if(remH.has(nk(i,j))) return false;
+    if(remH.has(nk(i,j))||zH(i,j)) return false;
     if(key==='lux'&&i===-3&&j<3&&j>-5) return LUX_BRIDGES.includes(j); return true; };
-  const hasV=(i,j)=>{ if(remV.has(nk(i,j))) return false; if(key==='ehv'&&j===1) return EHV_BRIDGES.includes(i); return true; };
-  for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ const x=X(i), z=Z(j); S('box',x,-.04,z,OW.W,.1,OW.W,MAT.ROAD+.6,ASPH); mapRect('road',x-h,z-h,x+h,z+h);
-    if(key==='lux'&&i===-3&&j<3&&j>-5) continue;
+  const hasV=(i,j)=>{ if(remV.has(nk(i,j))||zV(i,j)) return false; if(key==='ehv'&&j===1) return EHV_BRIDGES.includes(i); return true; };
+  for(let i=-n;i<=n;i++) for(let j=-n;j<=n;j++){ if(zX(i,j)) continue; const x=X(i), z=Z(j); S('box',x,-.04,z,OW.W,.1,OW.W,MAT.ROAD+.6,ASPH); mapRect('road',x-h,z-h,x+h,z+h);
+    if(key==='lux'&&i===-3&&j<3&&j>-5) continue; if(zE(i,j)) continue;
     for(const [dx,dz,ry] of [[0,-h-2.2,0],[0,h+2.2,0],[-h-2.2,0,Math.PI/2],[h+2.2,0,Math.PI/2]]){ if((dz<0&&j===-n)||(dz>0&&j===n)||(dx<0&&i===-n)||(dx>0&&i===n)) continue;
       if((dz<0&&remV.has(nk(i,j-1)))||(dz>0&&remV.has(nk(i,j)))||(dx<0&&remH.has(nk(i-1,j)))||(dx>0&&remH.has(nk(i,j)))) continue;
       S('quad',x+dx,.016,z+dz,OW.W-.5,3.6,1,MAT.DECAL,[.9,.9,.88],0,ry,-Math.PI/2,0,SLOT.ZEBRA); } }
@@ -309,7 +311,7 @@ function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
   // blocks
   for(let i=-n;i<n;i++) for(let j=-n;j<n;j++){ const x0=X(i)+h, x1=X(i+1)-h, z0=Z(j)+h, z1=Z(j+1)-h;
     const d=key==='lux'?luxDistrict(i,j):ehvDistrict(i,j);
-    if(d==='valley'||d==='canal') continue;
+    if(d==='valley'||d==='canal'||zB(i,j)) continue;
     if(key==='lux'&&i===-1&&j===3){ belvalPlaza(x0,z0,x1,z1); LM.belval={x:(x0+x1)/2,z:z0-6}; continue; }
     if(key==='lux'&&i===0&&j===3){ S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.5,.48,.45]); mapRect('block',x0,z0,x1,z1); redBuilding((x0+x1)/2,(z0+z1)/2); continue; }
     if(key==='lux'&&j>=3&&i<=-3){ S('box',(x0+x1)/2,.02,(z0+z1)/2,x1-x0,.04,z1-z0,MAT.PAVER+.6,[.3,.28,.26]); mapRect('industry',x0,z0,x1,z1); furnaceBlock((x0+x1)/2,(z0+z1)/2); if(!LM.furnace||i>LM.furnace.i) LM.furnace={x:(x0+x1)/2,z:z0-6,i}; continue; }
@@ -322,6 +324,7 @@ function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
     if(d==='ufo'){ mapRect('block',x0,z0,x1,z1); ufo((x0+x1)/2,(z0+z1)/2); continue; }
     if(d==='station'){ station(x0,z0,x1,z1); LM.station={x:(x0+x1)/2,z:z0-6}; continue; }
     fillBlock(x0,z0,x1,z1,STYLE[d],env); }
+  if(OZ) genAltstadt(env);
   if(key==='lux'){ bar(X(-2)+h+14,Z(1)-h-8); LM.bar={x:X(-2)+h+14,z:Z(1)}; LM.view={x:X(-2),z:Z(-2)+40}; }
 }
 // ---------- ground (with holes for the valley and the canal) ----------
@@ -338,11 +341,12 @@ function genGround(){ const W=WORLD, V=VALLEY, C=CANAL, g=[.13,.2,.08];
   for(const [x,z,w,h,d] of [[-1000,-1000,1300,160,700],[300,-1250,1800,120,500],[1500,-1150,1400,140,600],[2900,-500,900,170,1200],[2700,900,1200,120,600],[900,1200,2000,100,500],[-1100,700,1000,130,900]]) globalStatics.push({m:MESHIDX.sph,x,y:-20,z,sx:w,sy:h*2,sz:d,mat:MAT.GRASS,r:.1,g:.15,b:.07,p:0,ry:.3,rx:0,rz:0,slot:0});
 }
 // ---------- sparks scattered over the roads ----------
-function genSparks(){ sparksAll=[]; for(const r of roadsList){ const len=Math.max(r.x1-r.x0,r.z1-r.z0); const n=Math.floor(len/38); for(let k=0;k<n;k++){ if(rnd()<.55) continue; const t=(k+.5)/n;
+function genSparks(){ sparksAll=[]; for(const r of roadsList){ if(r.osm) continue; const len=Math.max(r.x1-r.x0,r.z1-r.z0); const n=Math.floor(len/38); for(let k=0;k<n;k++){ if(rnd()<.55) continue; const t=(k+.5)/n;
     const along=(r.x1-r.x0)>(r.z1-r.z0); const x=along?r.x0+t*(r.x1-r.x0):(r.x0+r.x1)/2+rr(-3,3), z=along?(r.z0+r.z1)/2+rr(-3,3):r.z0+t*(r.z1-r.z0);
-    sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); } } }
+    sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); } }
+  for(const [x,z] of ALT_SPARKS) sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); }
 
-function buildWorld(env){ seed=4242; PARKCARS.length=0; statics=[]; globalStatics=[]; colliders=new Map(); cells=new Map(); roadsList=[]; mapItems=[]; graph={nodes:new Map(),edges:[]};
+function buildWorld(env){ seed=4242; PARKCARS.length=0; statics=[]; globalStatics=[]; colliders=new Map(); cells=new Map(); roadsList=[]; mapItems=[]; graph={nodes:new Map(),edges:[]}; ALT_SPARKS.length=0;
   genGround(); genCity('lux',env); genValley(env); genMotorway(env); genCity('ehv',env); genCanal(); genSparks();
   statics=bakeWarp(statics);
   // tiles are bucketed into the cell of their coarse chunk, so the two levels of detail switch together
