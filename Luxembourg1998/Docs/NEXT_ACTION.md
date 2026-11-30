@@ -1,5 +1,9 @@
 # Naechster Schritt
 
+**PC-Fassung:** Weg und Reihenfolge stehen in `PC_FASSUNG_PLAN.md` (Beschluss 28.11.2026: Browser-Fassung als
+Windows-Anwendung ausbauen, Unreal spaeter in der Cloud). Stufe 1 weitgehend erledigt; als Naechstes Stufe 2
+(Speicherplaetze, Optionsmenue, Gamepad) und Stufe 3 (Look) – Stil- und Lizenzfrage an den Nutzer offen.
+
 ## A – braucht den Windows-PC des Nutzers (blockiert hier)
 1. UE 5.6 + Visual Studio 2022 installieren (README), Projekt oeffnen, Build "Development Editor".
 2. Compilerfehler beheben (Unreal-Huellen wurden noch nie kompiliert).

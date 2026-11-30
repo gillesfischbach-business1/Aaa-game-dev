@@ -41,17 +41,23 @@ Höhen laden: `python3 -m lux98.fetch_dem 49.5975 6.1220 49.6135 6.1400 25 DEM.j
 Drei Stufen: **niedrig**, **mittel**, **hoch** (Startbildschirm → Grafik, oder Link `?quality=low|mid|high`).
 „Automatisch“ wählt nach dem Grafikchip (`src/game/quality.ts`, Tests in `tests/quality.test.ts`).
 
-Gemessen auf einem Notebook mit Intel HD 4400 + GeForce GT 750M, 1366×768, Edge (`tests/e2e/gpu-bench.mjs`):
+Messwerte (Notebook mit Intel HD 4400 + GeForce GT 750M, 1366×768): siehe `../Docs/PERFORMANCE_REPORT.md`.
+Messskript: `node tests/e2e/gpu-bench.mjs http://localhost:4173/ [--nvidia]` (ohne Vsync, mit Zeichenaufrufen).
 
-| Chip | niedrig | mittel | hoch | automatisch |
-|---|---|---|---|---|
-| Intel HD 4400 | 50 B/s | 27 B/s | 25 B/s | niedrig |
-| GeForce GT 750M | 60 B/s | 55 B/s | 56 B/s | hoch |
+## Windows-Anwendung (PC-Fassung)
+```bash
+npm install
+node node_modules/electron/install.js   # Electron-Laufzeit holen, falls npm Installationsskripte blockiert
+npm run desktop:pack                    # -> release/LUX98-win32-x64/LUX98.exe
+npm run desktop                         # zum Ausprobieren ohne Packen (nach npm run build:single)
+```
+`LUX98.exe` doppelklicken: Vollbild, offline, nimmt auf Notebooks mit zwei Grafikchips automatisch die starke Karte.
+**F11** = Fenster/Vollbild, **Alt+F4** = beenden. Spielstände liegen unter `%APPDATA%\LUX98` und überstehen Neustarts.
+Umgebungsvariablen: `LUX98_WINDOW=1` (im Fenster starten), `LUX98_BENCH=1` (ohne Bildratengrenze, für Messungen).
+Falls das Entpacken von Electron unter Node 26 stumm scheitert: Zip aus `%LOCALAPPDATA%\electron\Cache` nach
+`node_modules/electron/dist` entpacken und `node_modules/electron/path.txt` mit dem Inhalt `electron.exe` anlegen.
 
-Notebooks mit zwei Grafikchips starten den Browser oft auf dem schwachen Intel-Chip.
-**Abhilfe:** `npm run build:single` und dann **„LUX98 starten (Grafikkarte).bat“** doppelklicken (Edge mit der starken
-Grafikkarte, Vollbild, eigenes Profil – `Alt+F4` beendet). Dauerhaft: Windows-Einstellungen → System → Anzeige →
-Grafikeinstellungen → Microsoft Edge → „Hohe Leistung“.
+Ohne Anwendung (Browser): „LUX98 starten (Grafikkarte).bat“ startet Edge mit der starken Grafikkarte.
 
 ## Grenzen (ehrlich)
 - Grafik bewusst einfach (Quader-Figuren, prozedurale Fassaden); kein Fotorealismus.

@@ -31,5 +31,7 @@ jobs:
         with:
           node-version: "22"
       - run: npm ci
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: "1"   # Electron nur fuer die Windows-Anwendung noetig, nicht fuer Tests
       - run: npm test
       - run: npm run build
