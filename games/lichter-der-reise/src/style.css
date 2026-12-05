@@ -24,6 +24,11 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:3px}
 #hudRight{display:flex;flex-direction:column;align-items:flex-end;gap:6px}
 #light{font-variant-numeric:tabular-nums;font-weight:800;font-size:clamp(18px,2.6vw,24px);display:flex;align-items:center;gap:8px}
 #light i{width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,#fff6d0,var(--gold) 45%,var(--ember));box-shadow:0 0 12px var(--gold)}
+/* game feel: a number that just changed swells for a moment */
+#light.pop{animation:hudPop .28s cubic-bezier(.2,1.6,.4,1)}
+@keyframes hudPop{0%{transform:scale(1)}35%{transform:scale(1.22);filter:brightness(1.5)}100%{transform:scale(1)}}
+#light.pop i{box-shadow:0 0 22px var(--gold)}
+@media (prefers-reduced-motion:reduce){ #light.pop{animation:none} }
 #hearts{display:flex;gap:4px}
 #hearts span{width:16px;height:16px;display:block;background:var(--rose);clip-path:path("M8 15 L1.5 8.5 A3.6 3.6 0 0 1 8 3.2 A3.6 3.6 0 0 1 14.5 8.5 Z");transition:opacity .3s,transform .3s}
 #hearts span.off{opacity:.18;transform:scale(.8)}

@@ -110,6 +110,7 @@ function pickBark(){ const recent=G.barkRecent||(G.barkRecent=[]); const ok=BARK
 /* nearest spark still lying around, for collect missions (the arrow points there) */
 function nearestSpark(pl){ let b=null, bd=1e9; for(const s of sparksAll){ if(!s.alive) continue; const d=(s.x-pl.x)*(s.x-pl.x)+(s.z-pl.z)*(s.z-pl.z); if(d<bd){ bd=d; b=s; } } return b; }
 function reachMission(){ const M=MISSIONS[G.mission]; G.state='talk'; G.camMode='orbit'; Audio_.chime();
+  { const pl=G.player; burst(pl.x,1.2,pl.z,40,[1,.82,.45],6,1.4,.11,-1.5,11); G.flash=Math.max(G.flash,.25); } /* arriving is a small celebration: a ring of light, then the camera glides into the scene */
   if(M.time!==undefined) G.hour=M.time;
   if(M.event==='glow'){ say(STORY.glowStart,()=>startGlow()); return; }
   if(M.finale){ finale(); return; }
@@ -150,7 +151,7 @@ function swapCar(){ const pl=G.player; if(G.state!=='drive') return; if(Math.abs
   const left=newCar(pl.car,pl.x,pl.z,pl.h); const rx=Math.cos(pl.h), rz=-Math.sin(pl.h);
   G.player=newCar(name,other?other.x:pl.x+rx*3.4,other?other.z:pl.z+rz*3.4,other?other.h:pl.h); G.parked=left; G.camYaw=G.player.h;
   toast(name==='smaragd'?'Ihr fahrt jetzt den Smaragd':'Ihr fahrt jetzt Fidèle'); Audio_.chime(); }
-function tryBoost(){ if(G.boostT>0||G.light<5||G.state!=='drive') return; G.light-=5; G.boosts++; G.boostT=2.5; Audio_.boost(); burst(G.player.x,1,G.player.z,30,[1,.85,.4],9,.8,.14,0,8); }
+function tryBoost(){ if(G.boostT>0||G.light<5||G.state!=='drive') return; G.light-=5; G.boosts++; G.boostT=2.5; Audio_.boost(); burst(G.player.x,1,G.player.z,30,[1,.85,.4],9,.8,.14,0,8); G.shake=Math.max(G.shake,.25); hudPop('light'); rumble(.35,220); }
 
 // ---------- input ----------
 const keys={}; let touchL=false,touchR=false,touchUp=false,touchDn=false,gpA=false;
@@ -190,13 +191,15 @@ function update(dt){
         for(const sd of [-.2,.2]) for(let k=0;k<n;k++){ const hot=big&&k>=n*.35, sp=big?k0:.5, lf=big?.04+.05*k0:.06; G.parts.push({x:pl.x+sd*c2+lz*s2,y:.93,z:pl.z-sd*s2+lz*c2,vx:s2*rr(1,4)*sp+rr(-.5,.5)-pl.v*s2*.9,vy:rr(1.5,4)*sp,vz:c2*rr(1,4)*sp+rr(-.5,.5)-pl.v*c2*.9,life:lf,max:lf,s:rr(.06,.13)*(big?.6+.4*k0:.6),col:hot?[1,.5+.2*Math.random(),.12]:[.45,.65,1],em:big?10+5*k0:9,g:2}); } } }
     // wedged between obstacles? After four seconds of throttle or brake without moving, the car is set back on the street.
     if((th>0||br>0)&&Math.abs(pl.v)<.35){ G.stuckT=(G.stuckT||0)+dt; if(G.stuckT>4){ G.stuckT=0; backOnRoad(pl); toast('Festgefahren: zurück auf die Straße gesetzt'); } } else G.stuckT=0;
+    feelTick(dt,pl);
     if(pl.slide>5&&Math.random()<dt*30){ const c2=Math.cos(pl.h), s2=Math.sin(pl.h), L2=VEH[pl.car].half[1]*.75; for(const sd of [-1,1]) G.parts.push({x:pl.x+s2*L2+c2*sd*.75,y:.12,z:pl.z+c2*L2-s2*sd*.75,vx:rr(-.4,.4),vy:rr(.3,.9),vz:rr(-.4,.4),life:.7,max:.7,s:.2,col:[.5,.5,.52],em:.06,g:-.4}); }
-    { let dw=yawW(pl.x,pl.z,pl.h)-yawW(px0,pz0,pl.h); while(dw>Math.PI)dw-=2*Math.PI; while(dw<-Math.PI)dw+=2*Math.PI; pl.h-=dw; } // the road bends, the car does not: you have to steer through curves if(hit>3){ G.shake=Math.min(1,hit/14); Audio_.noiseHit(.25,900,clamp(hit/20,.1,.5)); }
+    { let dw=yawW(pl.x,pl.z,pl.h)-yawW(px0,pz0,pl.h); while(dw>Math.PI)dw-=2*Math.PI; while(dw<-Math.PI)dw+=2*Math.PI; pl.h-=dw; } // the road bends, the car does not: you have to steer through curves
+    if(hit>3) bumpFeel(pl,hit);
     if(Math.random()<dt*2) spawnTraffic(pl.x,pl.z); updateTraffic(dt,pl); updateHumans(dt,pl);
     const cx=Math.floor(pl.x/CELL), cz=Math.floor(pl.z/CELL), mag=pl.car==='fidele'?2.6:1.8;
-    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const c=cells.get((cx+i)+','+(cz+j)); if(!c||!c.sparks) continue; for(const sp of c.sparks){ if(sp.alive&&Math.hypot(sp.x-pl.x,sp.z-pl.z)<mag+1){ sp.alive=false; collect(sp.x,sp.z); } } }
+    for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const c=cells.get((cx+i)+','+(cz+j)); if(!c||!c.sparks) continue; for(const sp of c.sparks){ if(!sp.alive) continue; const d=Math.hypot(sp.x-pl.x,sp.z-pl.z); if(d<mag+1){ sp.alive=false; collect(sp.x,sp.z); } else if(d<mag+6) pullSpark(sp,pl,d,dt); } }
     for(const o of G.dyn){ if(o.alive===false) continue;
-      if(o.type==='spark'){ if(Math.hypot(o.x-pl.x,o.z-pl.z)<mag+1){ o.alive=false; collect(o.x,o.z); if(G.event==='glow') G.eventGot++; } }
+      if(o.type==='spark'){ const d=Math.hypot(o.x-pl.x,o.z-pl.z); if(d<mag+1){ o.alive=false; collect(o.x,o.z); if(G.event==='glow') G.eventGot++; } else if(d<mag+6) pullSpark(o,pl,d,dt); }
       else if(o.type==='orb'){ if(!o.landed){ o.vy-=22*dt; o.y+=o.vy*dt; if(o.y<=o.r*.8){ o.y=o.r*.8; o.landed=true; o.life=6; burst(o.x,.5,o.z,45,[1,.45,.1],9,1,.15,-9,10); const d=Math.hypot(o.x-pl.x,o.z-pl.z); if(d<35){ Audio_.boom(clamp(1-d/35,.2,1)); G.shake=Math.max(G.shake,.4*(1-d/35)); } } }
         else { o.life-=dt; if(o.life<=0) o.alive=false; }
         if(o.y<2.8&&Math.hypot(o.x-pl.x,o.z-pl.z)<o.r+1.4&&!o.hitDone){ o.hitDone=true; if(G.boostT>0){ o.alive=false; burst(o.x,o.y,o.z,40,[1,.6,.2],10,.9,.15); } else { G.light=Math.max(0,G.light-3); G.hits++; G.flash=1; G.shake=1; pl.v*=.4; Audio_.hit(); toast('Glut! −3 Funken'); } } } }
@@ -222,7 +225,38 @@ function update(dt){
   if(G.camMode==='ignite'&&G.endT>3&&Math.random()<dt*1.6){ const L=LM.licht; burst(L.x+rr(-60,60),rr(35,60),L.z+rr(-60,60),80,pick([[1,.75,.3],[1,.4,.6],[.5,.7,1],[1,.9,.6]]),10,1.9,.3,-3,14); Audio_.boom(.2); }
   updateHUD();
 }
-function collect(x,z){ G.light++; G.total++; Audio_.pickup(G.light%6); burst(x,1.1,z,8,[1,.85,.4],4,.5,.07,2,9); }
+/* ---------- game feel ----------
+   Sparks in a row play a rising melody (a pentatonic ladder that never sounds wrong). After 2 s without a spark the chain starts again from the bottom.
+   Every tenth spark in one chain gives a small gift: +3 sparks and a little fanfare. Nothing is ever taken away. */
+function collect(x,z){ G.light++; G.total++;
+  G.chain=(G.chainT>0?(G.chain|0):0)+1; G.chainT=2.0; const n=G.chain;
+  Audio_.pickup(n-1); burst(x,1.1,z,8+Math.min(10,n),n>=10?[1,.95,.7]:[1,.85,.4],4+Math.min(3,n*.3),.5,.07,2,9+Math.min(6,n*.5));
+  hudPop('light');
+  if(n%10===0){ G.light+=3; G.total+=3; Audio_.chainGift&&Audio_.chainGift(n/10); burst(x,1.4,z,36,[1,.9,.55],7,.9,.1,1,12); toast('Funkenkette ×'+n+'  · +3 Funken'); } }
+/* the HUD number grows for a moment when it changes, so the eye catches the gain */
+function hudPop(id){ const el=$(id); if(!el) return; el.classList.remove('pop'); void el.offsetWidth; el.classList.add('pop'); }
+/* sparks close to the car glide towards it, so a near miss still counts and collecting feels generous */
+function pullSpark(s,pl,d,dt){ const k=Math.min(1,dt*(3+6*(1-d/9))); s.x+=(pl.x-s.x)*k; s.z+=(pl.z-s.z)*k; }
+/* a knock against a wall or a car: a short shake, a dull thud and a puff of dust. Gentle on purpose, nothing breaks. */
+function bumpFeel(pl,hit){ G.shake=Math.max(G.shake,Math.min(.55,hit/16)); Audio_.noiseHit(.25,900,clamp(hit/20,.1,.5));
+  const fx=-Math.sin(pl.h), fz=-Math.cos(pl.h), L=VEH[pl.car].half[1]; burst(pl.x+fx*L*.8,.4,pl.z+fz*L*.8,Math.min(14,4+hit|0),[.55,.52,.48],2.5,.6,.16,-2,.15);
+  rumble(Math.min(1,hit/18),120); }
+function rumble(s,ms){ try{ for(const gp of (navigator.getGamepads?navigator.getGamepads():[])){ const a=gp&&gp.vibrationActuator; if(a&&a.playEffect) a.playEffect('dual-rumble',{duration:ms,strongMagnitude:s,weakMagnitude:s*.6}); } }catch(e){} }
+/* drifting builds up a little light: the longer and faster the slide, the warmer the sparks behind the wheels.
+   Catch the car cleanly and it gets a small push forward with a bright "ting". */
+function feelTick(dt,pl){ if(G.chainT>0) G.chainT-=dt;
+  const sliding=(pl.slide||0)>5&&Math.abs(pl.v)>8;
+  if(sliding){ G.driftT=(G.driftT||0)+dt; G.driftGap=0; const k=Math.min(1,G.driftT/1.6);
+    if(G.driftT>.4&&Math.random()<dt*(10+30*k)){ const c2=Math.cos(pl.h), s2=Math.sin(pl.h), L2=VEH[pl.car].half[1]*.8, sd=Math.random()<.5?-1:1;
+      G.parts.push({x:pl.x+s2*L2+c2*sd*.8,y:.15,z:pl.z+c2*L2-s2*sd*.8,vx:rr(-1,1)+s2*pl.v*.15,vy:rr(1,3),vz:rr(-1,1)+c2*pl.v*.15,life:.45,max:.45,s:.06,col:[1,.55+.35*k,.2+.3*k],em:6+8*k,g:-7}); } }
+  else if(G.driftT>0){ G.driftGap=(G.driftGap||0)+dt; /* a short wobble does not end the drift */
+    if(G.driftGap>.25){ const t=G.driftT; G.driftT=0; G.driftGap=0;
+      if(t>.8&&Math.abs(pl.v)>8&&G.boostT<=0){ const k=Math.min(1,(t-.8)/1.8); pl.v+=Math.sign(pl.v)*(1.5+3.5*k); G.driftKick=.35+.4*k;
+        Audio_.driftTing&&Audio_.driftTing(k); const c2=Math.cos(pl.h), s2=Math.sin(pl.h); burst(pl.x+s2*2,.6,pl.z+c2*2,10+(14*k|0),[1,.8,.4],5,.5,.08,-3,10);
+        if(t>2.2){ G.driftCount=(G.driftCount|0)+1; if(G.driftCount===1||G.driftCount%5===0) toast(pick(['Schön gedriftet','Sauber abgefangen','Was für ein Bogen'])); } } } }
+  G.driftKick=Math.max(0,(G.driftKick||0)-dt*1.2);
+  /* boost envelope: quick swell, slow release, so speed is felt as a breath instead of a switch */
+  const want=G.boostT>0?1:0; G.boostK=(G.boostK||0)+(want-(G.boostK||0))*Math.min(1,dt*(want>(G.boostK||0)?5:1.4)); }
 function setT(el,v){ if(el&&el._v!==v){ el._v=v; el.textContent=v; } } /* write the DOM only when the text really changed */
 function updateHUD(){ const pl=G.player; setT(UI.lightN,G.light); setT(UI.speedN,Math.round(Math.abs(pl.v)*(SET.ctl.unit==='mph'?2.237:3.6))); setT($('speedU'),SET.ctl.unit==='mph'?'mph':'km/h'); const hh=Math.floor(G.hour), mm=Math.floor((G.hour-hh)*60);
   setT(UI.clock,String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0')); setT(UI.carName,CAR_NAMES[pl.car]||pl.car);
@@ -289,12 +323,13 @@ function buildFrame(){
   // camera first, so culling uses this frame's camera
   const V=VEH[pl.car], sh=G.shake*.35;
   let dy=pl.h-G.camYaw; while(dy>Math.PI) dy-=2*Math.PI; while(dy<-Math.PI) dy+=2*Math.PI; G.camYaw+=dy*Math.min(1,(1/60)*(pl.v<-1?1:4.5));
-  if(G.camMode==='chase'){ const ch=V.cam[0]*SET.ctl.camHeight, cd=V.cam[1]*SET.ctl.camDist; const back=cd+Math.abs(pl.v)*.05; const sx=Math.sin(G.camYaw), sz=Math.cos(G.camYaw);
+  if(G.camMode==='chase'){ const ch=V.cam[0]*SET.ctl.camHeight, cd=V.cam[1]*SET.ctl.camDist; const bk0=G.boostK||0, back=cd+Math.abs(pl.v)*.05+1.4*bk0; const sx=Math.sin(G.camYaw), sz=Math.cos(G.camYaw);
     // keep the camera out of buildings: march from the car towards the wanted position
     let tHit=1; for(let k=1;k<=14;k++){ const tt=k/14; const px=pl.x+sx*back*tt, pz=pl.z+sz*back*tt; colsNear(px,pz,_camCols);
       let inside=false; for(const b of _camCols){ if(Math.min(b.x1-b.x0,b.z1-b.z0)>3&&px>b.x0-.5&&px<b.x1+.5&&pz>b.z0-.5&&pz<b.z1+.5){ inside=true; break; } } if(inside){ tHit=Math.max(.22,tt-.1); break; } }
     G.camK=tHit<(G.camK||1)?tHit:lerp(G.camK||1,tHit,.04);
-    const bk=back*G.camK; cam.pos=[pl.x+sx*bk+rr(-sh,sh),ch*lerp(1.25,1,G.camK)+Math.abs(pl.v)*.012+rr(-sh,sh),pl.z+sz*bk]; cam.tgt=[pl.x-sx*14,1.2,pl.z-sz*14]; cam.fov=lerp(cam.fov,56+SET.gfx.fov+(G.boostT>0?10:0)+Math.abs(pl.v)*.16,.08);
+    const bk=back*G.camK; cam.pos=[pl.x+sx*bk+rr(-sh,sh),ch*lerp(1.25,1,G.camK)+Math.abs(pl.v)*.012+rr(-sh,sh),pl.z+sz*bk]; G.look=lerp(G.look||0,(pl.steer||0)*Math.min(1,Math.abs(pl.v)/15)*5,.05); const lc=Math.cos(G.camYaw); /* the view leans a little into the bend you are steering through */
+    cam.tgt=[pl.x-sx*14+lc*G.look,1.2,pl.z-sz*14-sx*G.look]; cam.fov=lerp(cam.fov,56+SET.gfx.fov+12*bk0+6*(G.driftKick||0)+Math.abs(pl.v)*.16,.1);
     if(G.view){ // 1 = from the dashboard, 2 = from the front bumper: you sit in the car instead of watching it
       const CC2=CCAR[pl.car]; const E=window.__eye||(G.view===1?(CC2?[0,CC2.belt+.2,CC2.zf+.3]:pl.car==='fidele'?[0,1.62,-.9]:[0,1.05,-.6]):[0,CC2?.62:pl.car==='fidele'?.85:.55,-(V.half[1]+.25)]); const c=Math.cos(pl.h), s=Math.sin(pl.h);
       const hb=Math.sin(G.time*11)*.0035*Math.min(1,Math.abs(pl.v)/12)+rr(-sh,sh)*.5; const look=(pl.steer||0)*7;
@@ -304,6 +339,10 @@ function buildFrame(){
   else { const f=G.finalePos||{x:pl.x,z:pl.z}; const L=LM.licht;
     if(G.camMode==='ignite'){ const k=smooth(clamp(G.endT/6,0,1)); cam.pos=[f.x+lerp(4,10,k),lerp(1.8,9,k),f.z+lerp(11,32,k)]; cam.tgt=[lerp(f.x-1,L.x,k),lerp(1.4,40,k),lerp(f.z+2,L.z,k)]; cam.fov=lerp(48,62,k); }
     else { const b=G.endT*.03; cam.pos=[f.x+4+Math.sin(b),1.8,f.z+11]; cam.tgt=[f.x-1,1.4,f.z+2]; cam.fov=48; } }
+  /* switching between driving and a conversation glides instead of cutting: the camera eases from where it was for about a second */
+  if(G.camModeLast!==G.camMode){ const r=G.camRaw; if(G.camModeLast&&r&&Math.hypot(r.pos[0]-cam.pos[0],r.pos[2]-cam.pos[2])<60) G.camFrom={pos:r.pos.slice(),tgt:r.tgt.slice(),fov:r.fov,t:0}; else G.camFrom=null; G.camModeLast=G.camMode; }
+  if(G.camFrom){ const F=G.camFrom; F.t+=1/60; const k=smooth(clamp(F.t/1.1,0,1)); for(let i=0;i<3;i++){ cam.pos[i]=lerp(F.pos[i],cam.pos[i],k); cam.tgt[i]=lerp(F.tgt[i],cam.tgt[i],k); } cam.fov=lerp(F.fov,cam.fov,k); if(k>=1) G.camFrom=null; }
+  G.camRaw={pos:cam.pos.slice(),tgt:cam.tgt.slice(),fov:cam.fov};
   WARP(cam.pos[0],cam.pos[2]); const ccx=WP.x, ccz=WP.z; WARP(cam.tgt[0],cam.tgt[2]); const wtx=WP.x, wtz=WP.z; // the static world is stored bent, so cull it with the bent camera
   const RAD=SET.gfx.viewDist, RS=Math.min(125,RAD*.4), gx=Math.floor(ccx/CELL), gz=Math.floor(ccz/CELL), nR=Math.ceil(RAD/CELL);
   const fx=wtx-ccx, fz=wtz-ccz, fl=Math.hypot(fx,fz)||1; const lampK=E.lamps;
@@ -335,6 +374,10 @@ function buildFrame(){
     P(MESHIDX.head,c.x+lx*cs+lz*sn,1.2,c.z-lx*sn+lz*cs,c.h,.19,.23,.21,MAT.SKIN,...c.look.skin,0); P(MESHIDX.head,c.x+lx*cs+(lz+.02)*sn,1.28,c.z-lx*sn+(lz+.02)*cs,c.h,.21,.14,.23,MAT.STD+.85,...c.look.hair,0); P(MESHIDX.rbox,c.x+lx*cs+(lz+.05)*sn,.88,c.z-lx*sn+(lz+.05)*cs,c.h,.42,.42,.24,MAT.STD+.9,...c.look.top,0); } }
   drawHumans(cam.pos[0],cam.pos[2]);
   if(G.boostT>0){ Lt(pl.x,1.5,pl.z,30,22,10,10); for(let i=0;i<3;i++) P(MESHIDX.sphLo,pl.x+rr(-1,1),rr(.4,2.2),pl.z+rr(-1,1),0,.12,.12,rr(.6,1.6),MAT.EMI,1,.8,.4,10); }
+  /* light streaks rush past while the Lichtstoß lasts (and faintly at very high speed): about a dozen thin glowing bars, cheap even on old graphics cards */
+  { const bk=G.boostK||0, fast=clamp((Math.abs(pl.v)-38)/20,0,1)*.5, k=Math.max(bk*clamp(Math.abs(pl.v)/14,.2,1),fast); if(k>.05&&G.camMode==='chase'&&!G.view){ const fx=-Math.sin(pl.h), fz=-Math.cos(pl.h), rx=Math.cos(pl.h), rz=-Math.sin(pl.h), n=Math.round(14*k);
+    for(let i=0;i<n;i++){ const h1=((i*7919+13)%997)/997, h2=((i*104729+7)%991)/991, side=(i&1?1:-1)*(2.2+h1*4.5), ph=((t*(2.2+h2)+h1)%1), along=lerp(30,-6,ph), y=.3+h2*2.6;
+      P(MESHIDX.box,pl.x+fx*along+rx*side,y,pl.z+fz*along+rz*side,pl.h,.025,.025,1.6+2.4*k,MAT.EMI,1,.74,.36,(3+5*k)*Math.sin(ph*Math.PI)); } } }
   const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl);
   if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,tgR*1.4,.04,tgR*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
