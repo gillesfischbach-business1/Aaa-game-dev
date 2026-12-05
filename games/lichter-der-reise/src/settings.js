@@ -19,9 +19,14 @@ function loadSettings(){ let s=null, old=null; try{ s=localStorage.getItem('ldr_
   const stale=!old||old.ver!==SET_VER; if(old){ if(stale) delete old.gfx; try{ SET=deepMerge(JSON.parse(JSON.stringify(DEFAULTS)),old); }catch(e){} }
   if(stale&&typeof isTouch!=='undefined'&&isTouch){ const p=phoneClass(); SET.gfx.preset=p; Object.assign(SET.gfx,PRESETS[p]); }
   else if(stale&&oldDesktopGpu()){ SET.gfx.preset='mittel'; Object.assign(SET.gfx,PRESETS.mittel,{viewDist:340,traffic:8}); } /* GT 750M: shorter view and less traffic keep the dense old town near 45 fps */
-  SET.ver=SET_VER; if(stale&&old) saveSettings(); }
+  if(!stale&&IS_IOS&&!SET.iosV&&SET.gfx.preset==='mittel'&&modernIPhone()){ SET.gfx.preset='handy'; Object.assign(SET.gfx,PRESETS.handy); } /* older versions put every iPhone on 'mittel' */
+  if(IS_IOS) SET.iosV=1;
+  SET.ver=SET_VER; if((stale&&old)||IS_IOS) saveSettings(); }
 /* Device class without UA sniffing: touch + high-DPR small screen + enough RAM/cores + a known flagship GPU family from the WebGPU adapter. Anything unknown stays on 'mittel'. */
-function phoneClass(){ const dpr=window.devicePixelRatio||1, small=Math.min(screen.width,screen.height)<=480, mem=navigator.deviceMemory||4, cores=navigator.hardwareConcurrency||4;
+/* iPhone / iPad: Safari hides the RAM size and the GPU name, so these are recognised by the system instead. iPhone 14 Pro and newer (iPhone 17: 402×874 points, 3× pixels, A19) are 393 points wide or more and get the phone preset; older iPhones start on 'mittel'. */
+const IS_IOS=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+function modernIPhone(){ if(!IS_IOS) return false; const w=Math.min(screen.width,screen.height), dpr=window.devicePixelRatio||1; return dpr>=3&&w>=393; }
+function phoneClass(){ if(modernIPhone()) return 'handy'; const dpr=window.devicePixelRatio||1, small=Math.min(screen.width,screen.height)<=480, mem=navigator.deviceMemory||4, cores=navigator.hardwareConcurrency||4;
   const i=(typeof R!=='undefined'&&R.adapterInfo)||{}, gpu=((i.vendor||'')+' '+(i.architecture||'')+' '+(i.description||'')).toLowerCase();
   const flagship=/adreno[- ]?[678]|valhall|5th-gen|immortalis|xclipse/.test(gpu);
   return (small&&dpr>=2.5&&mem>=4&&cores>=8&&flagship)?'handy':'mittel'; } // unknown GPUs start on 'mittel'; the rescue ladder and the governor adjust from there
@@ -69,7 +74,7 @@ function toggle(id,on){ return `<label class="switch"><input type="checkbox" id=
 function select(id,opts,val){ return `<select id="${id}">${opts.map(([v,l])=>`<option value="${v}" ${String(v)===String(val)?'selected':''}>${l}</option>`).join('')}</select>`; }
 const pct=v=>Math.round(v*100)+' %';
 function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===optTab)); const g=SET.gfx, s=SET.snd, c=SET.ctl, gm=SET.game; let h='';
-  if(optTab==='gfx'){ h+=row('Grafikchip',`<span class="slot">${(R.gpuName||'unbekannt').replace(/[<>&]/g,'')}${R.fallback?' · Software-Grafik (langsam)':''} · ${R.W||0}×${R.H||0}</span>`); h+=row('Qualitätsstufe',select('o_preset',[['niedrig','Niedrig'],['mittel','Mittel'],['handy','Handy (S21-Klasse)'],['hoch','Hoch'],['ultra','Ultra'],['custom','Benutzerdefiniert']],g.preset),'Setzt alle Werte darunter');
+  if(optTab==='gfx'){ h+=row('Grafikchip',`<span class="slot">${(R.gpuName||'unbekannt').replace(/[<>&]/g,'')}${R.fallback?' · Software-Grafik (langsam)':''} · ${R.W||0}×${R.H||0}</span>`); h+=row('Qualitätsstufe',select('o_preset',[['niedrig','Niedrig'],['mittel','Mittel'],['handy','Handy (iPhone 17, Galaxy S21)'],['hoch','Hoch'],['ultra','Ultra'],['custom','Benutzerdefiniert']],g.preset),'Setzt alle Werte darunter');
     h+=row('Auflösung',slider('o_scale',.5,2,.05,g.scale,v=>Math.round(v*100)+' %'),'Renderauflösung relativ zum Bildschirm');
     h+=row('Automatische Auflösung',toggle('o_adaptive',g.adaptive),'Senkt die Auflösung, wenn es ruckelt');
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
