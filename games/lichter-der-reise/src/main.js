@@ -1,4 +1,5 @@
 /* ===== Boot, UI wiring, input ===== */
+const touchResets=[];
 function initUI(){
   bindUI();
   addEventListener('keydown',e=>{ const k=(e.key||'').toLowerCase();
@@ -17,11 +18,20 @@ function initUI(){
     if(k==='m'&&!a) toggleMute();
     if(k==='l'&&!a&&!e.repeat) cyclePaint(); });
   addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
-  const hold=(el,set)=>{ if(!el) return; const on=e=>{ e.preventDefault(); try{ el.setPointerCapture(e.pointerId); }catch(_){} set(true); el.classList.add('down'); }, off=e=>{ e.preventDefault(); set(false); el.classList.remove('down'); };
-    el.addEventListener('pointerdown',on); el.addEventListener('pointerup',off); el.addEventListener('pointercancel',off); el.addEventListener('pointerleave',off); };
-  hold($('tL'),v=>touchL=v); hold($('tR'),v=>touchR=v); hold($('tUp'),v=>touchUp=v); hold($('tDn'),v=>touchDn=v);
+  /* touch pedals and steering: the thumb may slide from one button to its neighbour (‹ to ›, ▲ to ▼) without lifting, like on a console pad. Several fingers work at once. */
+  const zone=(ids,sets)=>{ const btns=ids.map(id=>$(id)); if(btns.some(b=>!b)) return; const ptr=new Map();
+    const apply=()=>{ const on=btns.map(()=>false); for(const i of ptr.values()) if(i>=0) on[i]=true; btns.forEach((b,i)=>{ sets[i](on[i]); b.classList.toggle('down',on[i]); }); };
+    const hit=(x,y)=>{ let best=-1,bd=1e9; btns.forEach((b,i)=>{ const r=b.getBoundingClientRect(), dx=Math.max(r.left-x,0,x-r.right), dy=Math.max(r.top-y,0,y-r.bottom), d=Math.hypot(dx,dy); if(d<bd){ bd=d; best=i; } }); return bd<=24?best:-1; };
+    btns.forEach((b,i)=>{ b.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ b.setPointerCapture(e.pointerId); }catch(_){} ptr.set(e.pointerId,i); apply(); });
+      b.addEventListener('pointermove',e=>{ if(!ptr.has(e.pointerId)) return; const j=hit(e.clientX,e.clientY); if(j!==ptr.get(e.pointerId)){ ptr.set(e.pointerId,j); apply(); } });
+      const off=e=>{ if(ptr.delete(e.pointerId)) apply(); }; b.addEventListener('pointerup',off); b.addEventListener('pointercancel',off); b.addEventListener('lostpointercapture',off); });
+    touchResets.push(()=>{ ptr.clear(); apply(); }); };
+  zone(['tL','tR'],[v=>touchL=v,v=>touchR=v]); zone(['tUp','tDn'],[v=>touchUp=v,v=>touchDn=v]);
+  /* Safari on the iPhone: no pinch zoom, no double-tap zoom, no magnifier on long presses while driving */
+  document.addEventListener('gesturestart',e=>e.preventDefault()); document.addEventListener('dblclick',e=>e.preventDefault());
+  if(typeof IS_IOS!=='undefined'&&IS_IOS){ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches; const t=$('iosTip'); if(t&&!standalone) t.hidden=false; }
   $('tBoost').addEventListener('pointerdown',e=>{ e.preventDefault(); tryBoost(); });
-  addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; touchL=touchR=touchUp=touchDn=false; if(G.state==='drive') togglePause(); });
+  addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; touchL=touchR=touchUp=touchDn=false; for(const f of touchResets) f(); if(G.state==='drive') togglePause(); });
   document.addEventListener('visibilitychange',()=>{ if(document.hidden&&G.state==='drive') togglePause();
     try{ if(document.hidden){ Audio_.ctx&&Audio_.ctx.suspend(); } else { keepAwake(); if(G.state!=='pause') Audio_.resume(); } }catch(_){} });
   UI.dialog.addEventListener('click',()=>advance());

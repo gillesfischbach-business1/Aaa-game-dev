@@ -7,7 +7,7 @@
 <title>Lichter der Reise</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2307060c'/%3E%3Ccircle cx='32' cy='32' r='12' fill='%23ffd27a'/%3E%3Ccircle cx='32' cy='32' r='21' fill='none' stroke='%23ff8a3d' stroke-width='3' opacity='.6'/%3E%3C/svg%3E">
 <meta name="description" content="Eine Roadstory in offener Welt: mit Léo und Mira durch ein fiktives Luxemburg und Eindhoven.">
-<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#07060c"><meta name="mobile-web-app-capable" content="yes"><link rel="apple-touch-icon" href="https://raw.githubusercontent.com/gillesfischbach-business1/Aaa-game-dev/gh-pages/games/lichter-der-reise/assets/icon-192.png">
+<link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#07060c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Lichter"><meta name="format-detection" content="telephone=no"><link rel="apple-touch-icon" href="https://raw.githubusercontent.com/gillesfischbach-business1/Aaa-game-dev/gh-pages/games/lichter-der-reise/assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;800&display=swap">
@@ -264,6 +264,33 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 .album.mini .polaroid img{aspect-ratio:16/9;object-fit:cover}
 .album.mini .todo{opacity:.55}
 @media (max-width:560px){ .album.mini{grid-template-columns:repeat(2,minmax(0,1fr))} }
+/* ===== Phones (iPhone 17 and similar): only touch screens are affected, the PC layout stays as it is ===== */
+html,body{-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adjust:100%;overscroll-behavior:none}
+.only-touch{display:none}
+@media (pointer:coarse){
+  .only-touch{display:block} .only-desk{display:none}
+  /* pedals: a tall gas pedal under the right thumb, the brake below it, the boost button beside them */
+  #touch .tgroup{gap:12px;align-items:flex-end}
+  #tUp.tbtn.sm{width:84px;height:104px;border-radius:22px;font-size:26px}
+  #tDn.tbtn.sm{width:84px;height:62px;border-radius:18px}
+  #tBoost{width:74px;height:74px}
+  .tbtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+  /* the learning hint sits above the buttons instead of covering the gas pedal */
+  #tutBox{bottom:calc(env(safe-area-inset-bottom,0px) + 214px)}
+  #photo .frame{max-height:calc(100dvh - 330px)} #optBody{max-height:calc(100dvh - 240px)} #pauseO .card{max-height:92dvh}
+}
+/* phone held sideways (landscape, about 400 points high): smaller HUD so the road stays visible */
+@media (pointer:coarse) and (orientation:landscape) and (max-height:500px){
+  #hud{padding-top:calc(env(safe-area-inset-top,0px) + 8px)}
+  #obj{max-width:min(300px,34vw);padding:8px 12px} #objTitle{font-size:18px} #objText{display:none}
+  #mini{width:112px;height:112px}
+  #tUp.tbtn.sm{height:92px} #tDn.tbtn.sm{height:54px} #tBoost{width:66px;height:66px;font-size:12px}
+  #touch{padding-bottom:calc(env(safe-area-inset-bottom,0px) + 10px)}
+  #tutBox{bottom:calc(env(safe-area-inset-bottom,0px) + 84px);max-width:min(420px,46vw);font-size:14px;padding:9px 14px}
+  #dash{bottom:calc(env(safe-area-inset-bottom,0px) + 8px);padding:6px 12px}
+  #bark{bottom:calc(env(safe-area-inset-bottom,0px) + 70px);max-width:min(520px,56vw)}
+  .overlay .card{max-height:calc(100dvh - 24px);overflow:auto}
+}
 
 </style>
 </head>
@@ -339,7 +366,9 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
     <h1>Lichter der <em>Reise</em></h1>
     <p class="lede">Zwei Städte, eine Autobahn und eine Nacht voller Glut. Fahrt frei durch ein fiktives Luxemburg mit Hochöfen, Tal und Brücken und durch ein fiktives Eindhoven mit Kanal, Fabrikhallen und dem Glutplatz. Mit Fidèle, dem alten weißen Lieferwagen, oder dem smaragdgrünen Supersportwagen.</p>
     <div class="row"><button class="btn" id="btnStart">Reise beginnen</button><button class="btn ghost" id="btnContinue" hidden>Weiterspielen</button><button class="btn ghost" id="btnOptTitle">Optionen</button><span class="best" id="bestLbl"></span></div>
-    <div class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeiltasten fahren · <kbd>Leertaste</kbd> Lichtstoß · <kbd>Umschalt</kbd> Handbremse (Driften) · <kbd>C</kbd> Auto wechseln oder nehmen · <kbd>V</kbd> Kamera · <kbd>K</kbd> Karte · <kbd>P</kbd> Pause · <kbd>M</kbd> Ton<br>Am Handy: Tasten am Rand. Bremsen und Lenken zugleich lässt das Heck ausbrechen. Gamepad wird unterstützt.</div>
+    <div class="keys only-touch">Am Handy: links lenken, rechts Gas ▲ und Bremse ▼. Du kannst mit dem Daumen zwischen den Tasten rutschen. Bremsen und Lenken zugleich lässt das Heck ausbrechen.</div>
+    <div class="keys" id="iosTip" hidden>📱 Tipp fürs iPhone: tippe auf <b>Teilen</b> (Quadrat mit Pfeil) und dann auf „Zum Home-Bildschirm“. Dann startet das Spiel im Vollbild ohne Adressleiste. Quer halten gibt mehr Sicht.</div>
+    <div class="keys only-desk"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> oder Pfeiltasten fahren · <kbd>Leertaste</kbd> Lichtstoß · <kbd>Umschalt</kbd> Handbremse (Driften) · <kbd>C</kbd> Auto wechseln oder nehmen · <kbd>V</kbd> Kamera · <kbd>K</kbd> Karte · <kbd>P</kbd> Pause · <kbd>M</kbd> Ton<br>Am Handy: Tasten am Rand. Bremsen und Lenken zugleich lässt das Heck ausbrechen. Gamepad wird unterstützt.</div>
     <div class="keys" style="opacity:.7;font-size:11px">Straßen der Luxemburger Altstadt: © OpenStreetMap-Mitwirkende, Lizenz ODbL (openstreetmap.org/copyright) · Gebäudeumrisse: Administration du cadastre et de la topographie, geoportail.lu</div>
   </div>
 </div>
@@ -3134,9 +3163,14 @@ function loadSettings(){ let s=null, old=null; try{ s=localStorage.getItem('ldr_
   const stale=!old||old.ver!==SET_VER; if(old){ if(stale) delete old.gfx; try{ SET=deepMerge(JSON.parse(JSON.stringify(DEFAULTS)),old); }catch(e){} }
   if(stale&&typeof isTouch!=='undefined'&&isTouch){ const p=phoneClass(); SET.gfx.preset=p; Object.assign(SET.gfx,PRESETS[p]); }
   else if(stale&&oldDesktopGpu()){ SET.gfx.preset='mittel'; Object.assign(SET.gfx,PRESETS.mittel,{viewDist:340,traffic:8}); } /* GT 750M: shorter view and less traffic keep the dense old town near 45 fps */
-  SET.ver=SET_VER; if(stale&&old) saveSettings(); }
+  if(!stale&&IS_IOS&&!SET.iosV&&SET.gfx.preset==='mittel'&&modernIPhone()){ SET.gfx.preset='handy'; Object.assign(SET.gfx,PRESETS.handy); } /* older versions put every iPhone on 'mittel' */
+  if(IS_IOS) SET.iosV=1;
+  SET.ver=SET_VER; if((stale&&old)||IS_IOS) saveSettings(); }
 /* Device class without UA sniffing: touch + high-DPR small screen + enough RAM/cores + a known flagship GPU family from the WebGPU adapter. Anything unknown stays on 'mittel'. */
-function phoneClass(){ const dpr=window.devicePixelRatio||1, small=Math.min(screen.width,screen.height)<=480, mem=navigator.deviceMemory||4, cores=navigator.hardwareConcurrency||4;
+/* iPhone / iPad: Safari hides the RAM size and the GPU name, so these are recognised by the system instead. iPhone 14 Pro and newer (iPhone 17: 402×874 points, 3× pixels, A19) are 393 points wide or more and get the phone preset; older iPhones start on 'mittel'. */
+const IS_IOS=typeof navigator!=='undefined'&&(/iPhone|iPad|iPod/.test(navigator.userAgent||'')||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1));
+function modernIPhone(){ if(!IS_IOS) return false; const w=Math.min(screen.width,screen.height), dpr=window.devicePixelRatio||1; return dpr>=3&&w>=393; }
+function phoneClass(){ if(modernIPhone()) return 'handy'; const dpr=window.devicePixelRatio||1, small=Math.min(screen.width,screen.height)<=480, mem=navigator.deviceMemory||4, cores=navigator.hardwareConcurrency||4;
   const i=(typeof R!=='undefined'&&R.adapterInfo)||{}, gpu=((i.vendor||'')+' '+(i.architecture||'')+' '+(i.description||'')).toLowerCase();
   const flagship=/adreno[- ]?[678]|valhall|5th-gen|immortalis|xclipse/.test(gpu);
   return (small&&dpr>=2.5&&mem>=4&&cores>=8&&flagship)?'handy':'mittel'; } // unknown GPUs start on 'mittel'; the rescue ladder and the governor adjust from there
@@ -3184,7 +3218,7 @@ function toggle(id,on){ return `<label class="switch"><input type="checkbox" id=
 function select(id,opts,val){ return `<select id="${id}">${opts.map(([v,l])=>`<option value="${v}" ${String(v)===String(val)?'selected':''}>${l}</option>`).join('')}</select>`; }
 const pct=v=>Math.round(v*100)+' %';
 function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===optTab)); const g=SET.gfx, s=SET.snd, c=SET.ctl, gm=SET.game; let h='';
-  if(optTab==='gfx'){ h+=row('Grafikchip',`<span class="slot">${(R.gpuName||'unbekannt').replace(/[<>&]/g,'')}${R.fallback?' · Software-Grafik (langsam)':''} · ${R.W||0}×${R.H||0}</span>`); h+=row('Qualitätsstufe',select('o_preset',[['niedrig','Niedrig'],['mittel','Mittel'],['handy','Handy (S21-Klasse)'],['hoch','Hoch'],['ultra','Ultra'],['custom','Benutzerdefiniert']],g.preset),'Setzt alle Werte darunter');
+  if(optTab==='gfx'){ h+=row('Grafikchip',`<span class="slot">${(R.gpuName||'unbekannt').replace(/[<>&]/g,'')}${R.fallback?' · Software-Grafik (langsam)':''} · ${R.W||0}×${R.H||0}</span>`); h+=row('Qualitätsstufe',select('o_preset',[['niedrig','Niedrig'],['mittel','Mittel'],['handy','Handy (iPhone 17, Galaxy S21)'],['hoch','Hoch'],['ultra','Ultra'],['custom','Benutzerdefiniert']],g.preset),'Setzt alle Werte darunter');
     h+=row('Auflösung',slider('o_scale',.5,2,.05,g.scale,v=>Math.round(v*100)+' %'),'Renderauflösung relativ zum Bildschirm');
     h+=row('Automatische Auflösung',toggle('o_adaptive',g.adaptive),'Senkt die Auflösung, wenn es ruckelt');
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
@@ -3278,6 +3312,7 @@ async function cloudDown(){ if(!LB.save||cloudBusy) return; cloudBusy=true; clou
   catch(e){ cloudSay('Laden hat nicht geklappt: '+(e.message||'keine Verbindung')+'.'); } cloudBusy=false; }
 
 /* ===== Boot, UI wiring, input ===== */
+const touchResets=[];
 function initUI(){
   bindUI();
   addEventListener('keydown',e=>{ const k=(e.key||'').toLowerCase();
@@ -3296,11 +3331,20 @@ function initUI(){
     if(k==='m'&&!a) toggleMute();
     if(k==='l'&&!a&&!e.repeat) cyclePaint(); });
   addEventListener('keyup',e=>{ keys[(e.key||'').toLowerCase()]=false; });
-  const hold=(el,set)=>{ if(!el) return; const on=e=>{ e.preventDefault(); try{ el.setPointerCapture(e.pointerId); }catch(_){} set(true); el.classList.add('down'); }, off=e=>{ e.preventDefault(); set(false); el.classList.remove('down'); };
-    el.addEventListener('pointerdown',on); el.addEventListener('pointerup',off); el.addEventListener('pointercancel',off); el.addEventListener('pointerleave',off); };
-  hold($('tL'),v=>touchL=v); hold($('tR'),v=>touchR=v); hold($('tUp'),v=>touchUp=v); hold($('tDn'),v=>touchDn=v);
+  /* touch pedals and steering: the thumb may slide from one button to its neighbour (‹ to ›, ▲ to ▼) without lifting, like on a console pad. Several fingers work at once. */
+  const zone=(ids,sets)=>{ const btns=ids.map(id=>$(id)); if(btns.some(b=>!b)) return; const ptr=new Map();
+    const apply=()=>{ const on=btns.map(()=>false); for(const i of ptr.values()) if(i>=0) on[i]=true; btns.forEach((b,i)=>{ sets[i](on[i]); b.classList.toggle('down',on[i]); }); };
+    const hit=(x,y)=>{ let best=-1,bd=1e9; btns.forEach((b,i)=>{ const r=b.getBoundingClientRect(), dx=Math.max(r.left-x,0,x-r.right), dy=Math.max(r.top-y,0,y-r.bottom), d=Math.hypot(dx,dy); if(d<bd){ bd=d; best=i; } }); return bd<=24?best:-1; };
+    btns.forEach((b,i)=>{ b.addEventListener('pointerdown',e=>{ e.preventDefault(); try{ b.setPointerCapture(e.pointerId); }catch(_){} ptr.set(e.pointerId,i); apply(); });
+      b.addEventListener('pointermove',e=>{ if(!ptr.has(e.pointerId)) return; const j=hit(e.clientX,e.clientY); if(j!==ptr.get(e.pointerId)){ ptr.set(e.pointerId,j); apply(); } });
+      const off=e=>{ if(ptr.delete(e.pointerId)) apply(); }; b.addEventListener('pointerup',off); b.addEventListener('pointercancel',off); b.addEventListener('lostpointercapture',off); });
+    touchResets.push(()=>{ ptr.clear(); apply(); }); };
+  zone(['tL','tR'],[v=>touchL=v,v=>touchR=v]); zone(['tUp','tDn'],[v=>touchUp=v,v=>touchDn=v]);
+  /* Safari on the iPhone: no pinch zoom, no double-tap zoom, no magnifier on long presses while driving */
+  document.addEventListener('gesturestart',e=>e.preventDefault()); document.addEventListener('dblclick',e=>e.preventDefault());
+  if(typeof IS_IOS!=='undefined'&&IS_IOS){ const standalone=navigator.standalone||matchMedia('(display-mode: standalone)').matches||matchMedia('(display-mode: fullscreen)').matches; const t=$('iosTip'); if(t&&!standalone) t.hidden=false; }
   $('tBoost').addEventListener('pointerdown',e=>{ e.preventDefault(); tryBoost(); });
-  addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; touchL=touchR=touchUp=touchDn=false; if(G.state==='drive') togglePause(); });
+  addEventListener('blur',()=>{ for(const k in keys) keys[k]=false; touchL=touchR=touchUp=touchDn=false; for(const f of touchResets) f(); if(G.state==='drive') togglePause(); });
   document.addEventListener('visibilitychange',()=>{ if(document.hidden&&G.state==='drive') togglePause();
     try{ if(document.hidden){ Audio_.ctx&&Audio_.ctx.suspend(); } else { keepAwake(); if(G.state!=='pause') Audio_.resume(); } }catch(_){} });
   UI.dialog.addEventListener('click',()=>advance());
