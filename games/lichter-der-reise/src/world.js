@@ -28,7 +28,7 @@ function lamp(x,z,col,style='modern'){ const s=Math.sign(x)||1;
   S('box',x-s*1.7,6.08,z,.6,.12,.28,MAT.STD+.4,[.2,.2,.22],.8); const o=S('box',x-s*1.7,6.0,z,.5,.03,.22,MAT.EMI,col,14); lightAt(o,x-s*1.7,5.7,z,col,55,20); }
 // kind: 'plane' (broad city tree), 'poplar' (tall column), 'pollard' (short, canal)
 function tree(x,z,h=rr(5,8),col=[.09,.17,.06],kind='plane'){ const bark=[.13,.095,.06], v=()=>rr(.8,1.25), C=k=>[col[0]*k,col[1]*k,col[2]*k];
-  S('cone',x,.18,z,h*.16,.36,h*.16,MAT.STD+.9,bark);
+  S('cone',x,.18,z,h*.16,.36,h*.16,MAT.STD+.9,bark).treeBase=1;
   if(kind==='poplar'){ S('cylY',x,h*.25,z,h*.035,h*.5,h*.035,MAT.STD+.9,bark); for(let k=0;k<4;k++){ const t=k/3; S('sph',x+rr(-.2,.2),h*(.42+t*.5),z+rr(-.2,.2),h*.26*(1-t*.45),h*.34,h*.26*(1-t*.45),MAT.FOLIAGE,C(v()*(.9+t*.3))); } return; }
   if(kind==='pollard'){ S('cylY',x,h*.3,z,h*.07,h*.6,h*.07,MAT.STD+.9,bark); for(let k=0;k<4;k++){ const a=k*1.57+rr(-.3,.3); S('sph',x+Math.cos(a)*h*.14,h*.62+rr(0,.5),z+Math.sin(a)*h*.14,h*.32,h*.26,h*.32,MAT.FOLIAGE,C(v())); } return; }
   const th=h*.45; S('cylY',x,th/2,z,h*.055,th,h*.055,MAT.STD+.9,bark);

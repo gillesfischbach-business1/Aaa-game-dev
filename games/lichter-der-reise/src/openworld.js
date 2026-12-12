@@ -225,7 +225,7 @@ function genValley(env){ const V=VALLEY, cx=(V.x0+V.x1)/2, cz=(V.z0+V.z1)/2, L=V
   for(const x of [V.x0-.6,V.x1+.6]){ let z=V.z0; const stops=bz.map(b=>[b-6.5,b+6.5]).sort((a,b)=>a[0]-b[0]); for(const [g0,g1] of stops.concat([[V.z1,V.z1]])){ if(g0>z){ S('box',x,.55,(z+g0)/2,.7,1.1,g0-z,MAT.STONE,[.6,.56,.5]); addCol(x-.35,z,x+.35,g0); } z=g1; } }
   addCol(V.x0,V.z1-1,V.x1,V.z1); addCol(V.x0,V.z0,V.x1,V.z0+1); for(const z of [V.z0+.4,V.z1-.4]) S('box',(V.x0+V.x1)/2,.55,z,V.x1-V.x0,1.1,.7,MAT.STONE,[.6,.56,.5]);
   // Grund: houses and trees on the valley floor
-  for(let z=V.z0+20;z<V.z1-20;z+=rr(14,24)){ for(const side of [-1,1]){ if(rnd()<.6){ const w=rr(7,10),h=rr(8,13); const x=cx+side*rr(15,26); S('box',x,V.floor+h/2,z,w,h,rr(8,11),MAT.FACADE+.6,pick(STYLE.altstadt.cols),2); S('gable',x,V.floor+h,z,w*1.04,w*.45,11,MAT.STONE,[.14,.14,.16]); } else tree(cx+side*rr(10,28),z,rr(6,9),[.07,.13,.05]); } }
+  for(let z=V.z0+20;z<V.z1-20;z+=rr(14,24)){ for(const side of [-1,1]){ if(rnd()<.6){ const w=rr(7,10),h=rr(8,13); const x=cx+side*rr(15,26); S('box',x,V.floor+h/2,z,w,h,rr(8,11),MAT.FACADE+.6,pick(STYLE.altstadt.cols),2); S('gable',x,V.floor+h,z,w*1.04,w*.45,11,MAT.STONE,[.14,.14,.16]); } else { const n0=statics.length; tree(cx+side*rr(10,28),z,rr(6,9),[.07,.13,.05]); for(let q=n0;q<statics.length;q++) statics[q].y+=V.floor; } } } /* trees stand on the valley floor (before, they hung in the air at street level) */
   // bridges
   for(const j of LUX_BRIDGES){ const z=j*OW.P; const big=j===1;
     S('box',cx,-.6,z,V.x1-V.x0+2,1.2,12,MAT.STONE,[.55,.5,.43]);
@@ -347,7 +347,7 @@ function genSparks(){ sparksAll=[]; for(const r of roadsList){ if(r.osm) continu
   for(const [x,z] of ALT_SPARKS) sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); }
 
 function buildWorld(env){ seed=4242; PARKCARS.length=0; statics=[]; globalStatics=[]; colliders=new Map(); cells=new Map(); roadsList=[]; mapItems=[]; graph={nodes:new Map(),edges:[]}; ALT_SPARKS.length=0;
-  genGround(); genCity('lux',env); genValley(env); genMotorway(env); genCity('ehv',env); genCanal(); genSparks();
+  genGround(); genCity('lux',env); genValley(env); genMotorway(env); genCity('ehv',env); genCanal(); genSparks(); decorate();
   statics=bakeWarp(statics);
   // tiles are bucketed into the cell of their coarse chunk, so the two levels of detail switch together
   for(const o of statics){ o.small=!!o.nearOnly||(Math.max(o.sx,o.sy,o.sz)<3.2&&!o.L); if(o.ext>CELL*.9){ globalStatics.push(o); continue; } const k=Math.floor((o.bk?o.bk[0]:o.bend?o.cx:o.x)/CELL)+','+Math.floor((o.bk?o.bk[1]:o.bend?o.cz:o.z)/CELL); let a=cells.get(k); if(!a){ a=[]; cells.set(k,a); } a.push(o); }

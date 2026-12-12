@@ -22,7 +22,7 @@ function decodeModels(){ const out={}; if(typeof MODELS_B64==='undefined') retur
   return out; }
 function buildMeshes(){
   const list={ box:meshBox(), quad:meshQuad(), sph:meshSphere(24,16), sphMd:meshSphere(14,9), sphLo:meshSphere(8,6), cylY:meshCylY(24), cylX:meshLathe([[0,-.5],[.5,-.5],[.5,-.5],[.5,.5],[.5,.5],[0,.5]],24,'x'),
-    cone:meshCone(24), gable:meshGable(), caps:meshLathe([[0,-.5],[.27,-.46],[.44,-.36],[.5,-.2],[.5,.2],[.44,.36],[.27,.46],[0,.5]],12), rbox:meshRBox(.5,.5,.5,.14,3),
+    cone:meshCone(24), tuft:meshTuft(), gable:meshGable(), caps:meshLathe([[0,-.5],[.27,-.46],[.44,-.36],[.5,-.2],[.5,.2],[.44,.36],[.27,.46],[0,.5]],12), rbox:meshRBox(.5,.5,.5,.14,3),
     yHull:meshLoft([{z:-15,w:.12,yb:2.2,yt:3.9,e:2.5,tw:1},{z:-13.6,w:1.1,yb:.9,yt:3.7,e:3,tw:1},{z:-10,w:2.1,yb:.1,yt:3.4,e:4,tw:1},{z:-3,w:2.5,yb:-.4,yt:3.2,e:5,tw:1},{z:8,w:2.5,yb:-.4,yt:3.2,e:6,tw:1},{z:14.2,w:2.3,yb:.2,yt:3.2,e:7,tw:1},{z:15,w:2.2,yb:.6,yt:3.15,e:8,tw:1}],28),
     ...carMeshes(), ...decodeModels() };
   for(const k in list){ MESHIDX[k]=MESHES.length; MESHES.push({key:k,m:list[k]}); }
@@ -67,7 +67,7 @@ async function initGPU(canvas){
   for(let i=0;i<MESHES.length;i++) { const cap=i===MESHIDX.box?28000:8000; lists.push({cap,op:new Float32Array(cap*16),nop:0,gl:new Float32Array(400*16),ngl:0,nsh:0,rad:meshRad(MESHES[i].m)}); }
   R.lin=device.createSampler({magFilter:'linear',minFilter:'linear',addressModeU:'clamp-to-edge',addressModeV:'clamp-to-edge'});
   R.cmp=device.createSampler({compare:'less',magFilter:'linear',minFilter:'linear'});
-  R.sceneBuf=device.createBuffer({size:592*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.sceneBuf=device.createBuffer({size:596*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.instBuf=device.createBuffer({size:MAXI*64,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
   R.compBuf=device.createBuffer({size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.shadowSize=2048; R.shadow=device.createTexture({size:[R.shadowSize,R.shadowSize],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
@@ -125,7 +125,7 @@ function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.c
   R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:TEX.hdr.createView()},{binding:1,resource:TEX.mips[0].createView()},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}}]});
   R.needResize=false; }
 
-const sceneF=new Float32Array(592), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(16);
+const sceneF=new Float32Array(596), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(16);
 const instAll=new Float32Array(MAXI*16);
 /* cam: {pos,tgt,fov}; env: current environment; post: {exposure,bloom,flash,fade,sat,tint,vignette} */
 function renderFrame(cam,env,time,post,shadowCenter,snapCb){
@@ -149,6 +149,7 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let i=0;i<nL;i++){ const l=lc[i], a0=clamp(Math.floor((l[0]-l[6]-gx0)/24),0,15), a1=clamp(Math.floor((l[0]+l[6]-gx0)/24),0,15), b0=clamp(Math.floor((l[2]-l[6]-gz0)/24),0,15), b1=clamp(Math.floor((l[2]+l[6]-gz0)/24),0,15);
     for(let b=b0;b<=b1;b++) for(let a=a0;a<=a1;a++) sceneU[336+b*16+a]|=1<<i; }
   sceneF.set([nL,time,1/R.shadowSize,gz0],76); sceneF[47]=gx0;
+  sceneF.set([typeof detailLevel==='function'?detailLevel():1,env.stars||0,0,0],592);
   d.queue.writeBuffer(R.sceneBuf,0,sceneF);
   // pack instances
   let off=0; const opF=[], glF=[];

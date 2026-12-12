@@ -1,11 +1,14 @@
 /* ===== Settings, key bindings, save games, options menu ===== */
 const PRESETS={
- niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8},
- mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12},
+ niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8,detail:0},
+ mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12,detail:1},
  /* Galaxy S21 FE class (Adreno 660 / Mali-G78, DPR 2.6-3): scale is a fraction of the NATIVE panel resolution here (dprCap lifts the 1.5 clamp) */
- handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12},
- hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16},
- ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22}};
+ handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12,detail:1},
+ hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16,detail:2},
+ ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22,detail:2}};
+/* Detail level for flowers, grass, roadside posts, fireflies, birds and the finer sky layers: 0 off, 1 normal, 2 rich.
+   Older saved settings have no value yet: then the preset decides. */
+function detailLevel(){ const g=SET.gfx; if(g.detail!==undefined&&g.detail!==null) return g.detail|0; const p=PRESETS[g.preset]; return p&&p.detail!==undefined?p.detail:1; }
 const DEFAULTS={
  gfx:{preset:'hoch',scale:1.0,adaptive:true,shadows:2048,msaa:true,viewDist:560,bloom:1,exposure:0,fov:0,vignette:true,grain:true,traffic:16,fps:false,fxaa:true},
  snd:{master:.85,music:.45,engine:.8,fx:.8,amb:.6,mute:false},
@@ -51,9 +54,9 @@ function applySettings(){
 // ---------- save games ----------
 const SLOTS=['auto','1','2','3'];
 function snapshot(){ const pl=G.player; let bits=''; for(let i=0;i<sparksAll.length;i+=6){ let v=0; for(let k=0;k<6;k++) if(sparksAll[i+k]&&!sparksAll[i+k].alive) v|=1<<k; bits+=String.fromCharCode(48+v); }
-  return {v:2,flags:G.flags||{},photos:G.photos||[],paint:G.paint|0,hints:G.hints||{},pt:Math.round(G.playT||0),date:Date.now(),mission:G.mission,light:G.light,total:G.total,boosts:G.boosts,hits:G.hits,hour:G.hour,lit:!!LM.lit,
+  return {v:2,flags:G.flags||{},photos:G.photos||[],qm:G.quietDone||[],paint:G.paint|0,hints:G.hints||{},pt:Math.round(G.playT||0),date:Date.now(),mission:G.mission,light:G.light,total:G.total,boosts:G.boosts,hits:G.hits,hour:G.hour,lit:!!LM.lit,
     car:pl.car,col:pl.col|0,x:pl.x,z:pl.z,h:pl.h,parked:G.parked?{car:G.parked.car,x:G.parked.x,z:G.parked.z,h:G.parked.h}:null,sparks:bits}; }
-function restore(s){ if(!s||(s.v!==1&&s.v!==2)) return false; if(s.v===1) s=Object.assign({},s,{mission:s.mission<0?s.mission:([2,3,5,6,10,11][s.mission]??MISSIONS.length)}); /* old saves had 6 missions */ G.flags=Object.assign({},s.flags||{}); G.lastCh=0; G.photos=(s.photos||[]).slice(); G.paint=s.paint|0; G.hints=Object.assign({},s.hints||{}); G.spotHint={}; G.tut=-1; G.playT=s.pt||0; G.light=s.light; G.total=s.total; G.boosts=s.boosts||0; G.hits=s.hits||0; G.hour=s.hour; LM.lit=!!s.lit; G.event=null; G.dyn=[]; TRAFFIC.length=0;
+function restore(s){ if(!s||(s.v!==1&&s.v!==2)) return false; if(s.v===1) s=Object.assign({},s,{mission:s.mission<0?s.mission:([2,3,5,6,10,11][s.mission]??MISSIONS.length)}); /* old saves had 6 missions */ G.flags=Object.assign({},s.flags||{}); G.lastCh=0; G.photos=(s.photos||[]).slice(); G.quietDone=(s.qm||[]).slice(); G.quietHint={}; G.quiet=null; G.litSeen=undefined; G.paint=s.paint|0; G.hints=Object.assign({},s.hints||{}); G.spotHint={}; G.tut=-1; G.playT=s.pt||0; G.light=s.light; G.total=s.total; G.boosts=s.boosts||0; G.hits=s.hits||0; G.hour=s.hour; LM.lit=!!s.lit; G.event=null; G.dyn=[]; TRAFFIC.length=0;
   for(let i=0;i<sparksAll.length;i++){ const c=s.sparks.charCodeAt(Math.floor(i/6))-48; sparksAll[i].alive=!(c>=0&&(c>>(i%6))&1); }
   G.player=newCar(s.car,s.x,s.z,s.h,s.col|0); G.parked=s.parked?newCar(s.parked.car,s.parked.x,s.parked.z,s.parked.h):null; G.camYaw=s.h;
   G.mission=s.mission-1; nextMission(); return true; }
@@ -80,6 +83,7 @@ function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
     h+=row('Kantenglättung (FXAA)',toggle('o_fxaa',g.fxaa!==false),'Glättet Kanten auf jeder Stufe, kostet kaum Leistung'); h+=row('Kantenglättung stark',toggle('o_msaa',g.msaa),'4× MSAA, braucht eine starke Grafikkarte');
     h+=row('Sichtweite',slider('o_view',250,900,10,g.viewDist,v=>v+' m'));
+    h+=row('Natur und Details',select('o_detail',[[0,'Aus'],[1,'Normal'],[2,'Viel']],detailLevel()),'Blumen, Gräser, Leitpfosten, Glühwürmchen, Vögel, Milchstraße');
     h+=row('Verkehrsdichte',slider('o_traffic',0,30,1,g.traffic,v=>v+' Autos'));
     h+=row('Leuchten (Bloom)',slider('o_bloom',0,2,.05,g.bloom,pct));
     h+=row('Helligkeit',slider('o_exposure',-1.5,1.5,.1,g.exposure,v=>(v>0?'+':'')+(+v).toFixed(1)+' EV'));
@@ -107,7 +111,7 @@ function bindOptions(){ const on=(id,ev,fn)=>{ const e=$(id); if(e) e.addEventLi
   const chk=(id,set)=>on(id,'change',e=>{ set(e.target.checked); applySettings(); saveSettings(); });
   const custom=()=>{ SET.gfx.preset='custom'; const p=$('o_preset'); if(p) p.value='custom'; };
   on('o_preset','change',e=>{ const p=PRESETS[e.target.value]; SET.gfx.preset=e.target.value; if(p){ delete SET.gfx.dprCap; delete SET.gfx.fpsCap; delete SET.gfx.minScale; Object.assign(SET.gfx,p); } applySettings(); saveSettings(); renderOptions(); });
-  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); });
+  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_detail','change',e=>{ SET.gfx.detail=+e.target.value; custom(); applySettings(); saveSettings(); });
   chk('o_msaa',v=>{ SET.gfx.msaa=v; custom(); }); chk('o_fxaa',v=>{ SET.gfx.fxaa=v; }); num('o_view',v=>SET.gfx.viewDist=v,custom); num('o_traffic',v=>SET.gfx.traffic=v,custom); num('o_bloom',v=>SET.gfx.bloom=v,custom);
   num('o_exposure',v=>SET.gfx.exposure=v); num('o_fov',v=>SET.gfx.fov=v); chk('o_vignette',v=>SET.gfx.vignette=v); chk('o_grain',v=>SET.gfx.grain=v); chk('o_fps',v=>SET.gfx.fps=v);
   for(const k of ['master','music','engine','fx','amb']) num('o_'+k,v=>SET.snd[k]=v); chk('o_mute',v=>SET.snd.mute=v);

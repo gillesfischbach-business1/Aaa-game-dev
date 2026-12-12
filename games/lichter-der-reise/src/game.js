@@ -91,7 +91,7 @@ let toastT=0; function toast(t){ UI.toast.textContent=t; UI.toast.classList.add(
 function fadeTo(v,ms=600){ UI.fade.style.transitionDuration=ms+'ms'; UI.fade.style.opacity=v; return new Promise(r=>setTimeout(r,ms)); }
 function placeAtStart(){ const b=LM.belval; G.player=newCar('fidele',b.x-8,b.z,Math.PI/2); G.parked=newCar('smaragd',b.x+4,b.z-.5,Math.PI/2); G.camYaw=G.player.h; }
 function startGame(){ G.playT=0; G.light=0; G.total=0; G.boosts=0; G.hits=0; for(const s of sparksAll) s.alive=true; LM.lit=false; G.dyn=[]; TRAFFIC.length=0;
-  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.flags={}; G.lastCh=0; G.photos=[]; G.paint=0; G.hints={}; G.spotHint={}; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
+  placeAtStart(); G.hour=18.6; G.mission=-1; G.event=null; G.flags={}; G.lastCh=0; G.photos=[]; G.quietDone=[]; G.quietHint={}; G.quiet=null; G.litSeen=undefined; G.paint=0; G.hints={}; G.spotHint={}; G.state='talk'; G.camMode='orbit'; UI.hud.hidden=true;
   say(STORY.prologue,()=>{ nextMission(); tutStart(); }); }
 function nextMission(){ G.mission++; setTimeout(autosave,500); G.state='drive'; G.camMode='chase'; UI.hud.hidden=false; UI.touch.classList.toggle('on',isTouch);
   const M=MISSIONS[G.mission];
@@ -180,7 +180,7 @@ function update(dt){
   if(G.state==='drive'){
     const [s,th,br]=readInput(dt); G.boostT=Math.max(0,G.boostT-dt);
     pl.hb=!!(keys['shift']||G.gpHB||(br>0&&Math.abs(s)>.5&&pl.v>13)); pl.wet=Math.max(envCur.rain||0,(envCur.wet||0)*.5);
-    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
+    const px0=pl.x, pz0=pl.z; const hit=stepCar(pl,th,br,s,dt,G.boostT>0); updateTut(dt,pl,th,br,s); updatePhotos(dt,pl); updateQuiet(dt,pl,th,br); updateTrials(dt,pl); updateHints(pl); Audio_.slide=pl.slide||0;
     // exhaust flames follow the engine: a shift pop throws a short flame tongue whose size grows with the pop and the revs, the overrun crackle only flickers small and blue.
     // The pops are short (5-30 ms) and sit inside the engine sound, so the flame is short too: 50-100 ms of fire and light, never a long torch.
     // pw is the pop's sound level (1.05-1.35 on a full-throttle upshift, .7 on a downshift); dividing by 1.35 makes the strongest pop 1.
@@ -291,7 +291,7 @@ function drawMinimap(){ const c=UI.mini; if(!c||!c.getContext||!mapImg) return; 
   g.translate(W/2,H/2); g.rotate(ph); g.scale(z,z); g.drawImage(mapImg,-(px-MAPB.x0)*MAPS,-(pz-MAPB.z0)*MAPS);
   const t=currentTarget(); if(t){ const tq=rel(t.x,t.z); if(G.route&&G.route.length){ g.strokeStyle='rgba(255,210,122,.9)'; g.lineWidth=3/z; g.beginPath(); g.moveTo(0,0); for(const n of G.route){ const q=rel(n.x,n.z); g.lineTo(q[0],q[1]); } g.lineTo(tq[0],tq[1]); g.stroke(); }
     g.fillStyle='#ffd27a'; g.beginPath(); g.arc(tq[0],tq[1],6/z,0,7); g.fill(); }
-  drawPhotoSpots(g,rel,z); drawTrialSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
+  drawPhotoSpots(g,rel,z); drawQuietSpots(g,rel,z); drawTrialSpots(g,rel,z); if(G.parked){ const q=rel(G.parked.x,G.parked.z); g.fillStyle=G.parked.car==='smaragd'?'#35c48a':'#ffffff'; g.fillRect(q[0]-2,q[1]-2,4,4); }
   g.restore(); g.fillStyle='#ffd27a'; g.beginPath(); g.moveTo(W/2,H/2-8); g.lineTo(W/2-5,H/2+6); g.lineTo(W/2+5,H/2+6); g.closePath(); g.fill(); }
 function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getContext('2d'); const W=c.width=Math.min(1100,innerWidth-32), H=c.height=Math.round(W*(MAPB.z1-MAPB.z0)/(MAPB.x1-MAPB.x0));
   g.drawImage(mapImg,0,0,W,H); const s=W/(MAPB.x1-MAPB.x0), pl=G.player, XZ=(x,z)=>{ const q=wpt(x,z); return [(q[0]-MAPB.x0)*s,(q[1]-MAPB.z0)*s]; }; const pq=XZ(pl.x,pl.z);
@@ -308,14 +308,14 @@ function drawStatic(o,t,lampK,lights,lod){ let y=o.y; if(o.bob!==undefined) y+=M
   Praw(lod&&o.m===MESHIDX.sph&&o.sx<14?MESHIDX.sphMd:o.m,o.x,y,o.z,o.ry,o.sx,o.sy,o.sz,o.mat,o.r,o.g,o.b,p,o.rx,o.rz,o.slot,o.bend|0,o.bend?o.cx:o.x,o.bend?o.cz:o.z);
   if(lights&&o.L){ const k=(o.mat===MAT.EMI&&o.bob===undefined)?lampK:1; if(k>.05) LtRaw(o.L.x,o.L.y+(y-o.y),o.L.z,o.L.r*k,o.L.g*k,o.L.b*k,o.L.rad); } }
 /* instance blocks of one cell for a level of detail: 0 near, 1 near with simpler tree crowns, 2 far (large pieces only). Built on first use. */
-function cellBlocks(c,mode){ const all=c.blk||(c.blk=[]); if(all[mode]) return all[mode]; const near=mode<2, lod=mode>0, groups=new Map(), dyn=[];
-  for(const o of c){ if(near?o.farOnly:o.small) continue;
+function cellBlocks(c,mode){ const all=c.blk||(c.blk=[]), dl=detailLevel(), slot=mode+3*dl; if(all[slot]) return all[slot]; const near=mode<2, lod=mode>0, groups=new Map(), dyn=[];
+  for(const o of c){ if(near?o.farOnly:o.small) continue; if(o.det&&(o.det>dl||!near||(mode>0&&o.det>1))) continue; /* flowers, grass and posts: only close by, and only as many as the detail level allows */
     if(o.L||o.bob!==undefined||o.blink||o.turbine||o===LM.lichtTop||(o.mat>=6&&o.mat<7)){ dyn.push(o); continue; }
-    const m=lod&&o.m===MESHIDX.sph&&o.sx<14?MESHIDX.sphMd:o.m, dec=o.mat>=9&&o.mat<10, cast=!dec&&!(o.bend&&o.sy<=.3)&&m!==MESHIDX.quad&&m!==MESHIDX.sphLo;
+    const m=lod&&o.m===MESHIDX.sph&&o.sx<14?MESHIDX.sphMd:o.m, dec=o.mat>=9&&o.mat<10, cast=!dec&&!o.det&&!(o.bend&&o.sy<=.3)&&m!==MESHIDX.quad&&m!==MESHIDX.sphLo;
     const key=m*4+(dec?2:cast?1:0); let g=groups.get(key); if(!g){ g=[]; groups.set(key,g); } g.push(o); }
   const blocks=[]; for(const [key,g] of groups){ const d=new Float32Array(g.length*16); g.forEach((o,i)=>{ const q=i*16; d[q]=o.x;d[q+1]=o.y;d[q+2]=o.z;d[q+3]=o.ry;d[q+4]=o.sx;d[q+5]=o.sy;d[q+6]=o.sz;d[q+7]=o.mat;d[q+8]=o.r;d[q+9]=o.g;d[q+10]=o.b;d[q+11]=o.p;d[q+12]=o.rx;d[q+13]=o.rz;d[q+14]=o.slot;d[q+15]=o.bend|0; });
     blocks.push({m:key>>2,kind:key&3,data:d,n:g.length}); }
-  return all[mode]={blocks,dyn,d:0,c:null,sh:false}; }
+  return all[slot]={blocks,dyn,d:0,c:null,sh:false}; }
 function bulkAdd(k,asShadow){ const L=lists[k.m]; if(k.kind===2){ const c=L.ct||(L.ct=new Float32Array(1500*16)), n0=L.nct|0, n=Math.min(k.n,1500-n0); if(n>0){ c.set(n===k.n?k.data:k.data.subarray(0,n*16),n0*16); L.nct=n0+n; } return; }
   const n=Math.min(k.n,L.cap-L.nop); if(n<=0) return; L.op.set(n===k.n?k.data:k.data.subarray(0,n*16),L.nop*16); if(asShadow&&L.nsh===L.nop) L.nsh+=n; L.nop+=n; }
 function buildFrame(){
@@ -334,6 +334,7 @@ function buildFrame(){
       const CC2=CCAR[pl.car]; const E=window.__eye||(G.view===1?(CC2?[0,CC2.belt+.2,CC2.zf+.3]:pl.car==='fidele'?[0,1.62,-.9]:[0,1.05,-.6]):[0,CC2?.62:pl.car==='fidele'?.85:.55,-(V.half[1]+.25)]); const c=Math.cos(pl.h), s=Math.sin(pl.h);
       const hb=Math.sin(G.time*11)*.0035*Math.min(1,Math.abs(pl.v)/12)+rr(-sh,sh)*.5; const look=(pl.steer||0)*7;
       cam.pos=[pl.x+E[0]*c+E[2]*s,E[1]+hb,pl.z-E[0]*s+E[2]*c]; cam.tgt=[cam.pos[0]-s*30+c*look,E[1]-.9-(pl.pitch||0)*20,cam.pos[2]-c*30-s*look]; cam.fov=lerp(cam.fov,(G.view===1?70:74)+SET.gfx.fov+(G.boostT>0?9:0)+Math.abs(pl.v)*.12,.1); } }
+  else if(G.camMode==='quiet'&&G.quiet) quietCam(cam,pl);
   else if(G.camMode==='orbit'){ const a=G.time*.1; cam.pos=[pl.x+Math.sin(a)*10,2.6,pl.z+Math.cos(a)*10]; cam.tgt=[pl.x,1.1,pl.z]; cam.fov=50; }
   else if(G.camMode==='standing'){ const s=G.standAt, a=Math.sin(G.time*.15)*.35; cam.pos=[s.x+Math.sin(a)*6.5,1.4,s.z-Math.cos(a)*6.5]; cam.tgt=[s.x,3.0,s.z]; cam.fov=58; }
   else { const f=G.finalePos||{x:pl.x,z:pl.z}; const L=LM.licht;
@@ -378,7 +379,7 @@ function buildFrame(){
   { const bk=G.boostK||0, fast=clamp((Math.abs(pl.v)-38)/20,0,1)*.5, k=Math.max(bk*clamp(Math.abs(pl.v)/14,.2,1),fast); if(k>.05&&G.camMode==='chase'&&!G.view){ const fx=-Math.sin(pl.h), fz=-Math.cos(pl.h), rx=Math.cos(pl.h), rz=-Math.sin(pl.h), n=Math.round(14*k);
     for(let i=0;i<n;i++){ const h1=((i*7919+13)%997)/997, h2=((i*104729+7)%991)/991, side=(i&1?1:-1)*(2.2+h1*4.5), ph=((t*(2.2+h2)+h1)%1), along=lerp(30,-6,ph), y=.3+h2*2.6;
       P(MESHIDX.box,pl.x+fx*along+rx*side,y,pl.z+fz*along+rz*side,pl.h,.025,.025,1.6+2.4*k,MAT.EMI,1,.74,.36,(3+5*k)*Math.sin(ph*Math.PI)); } } }
-  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl);
+  const M=MISSIONS[G.mission]; const tg=G.state==='drive'&&!G.event&&(M||G.trial)?currentTarget():null; const tgR=G.trial?12:(M&&M.r)||4; drawTrialMarkers(t,pl); drawGarlands(t,lampK,pl); drawLife(t,E,pl);
   if(tg){ const pulse=.6+.4*Math.sin(t*3); P(MESHIDX.cylY,tg.x,40,tg.z,0,2.2,80,2.2,MAT.EMI,1,.78,.35,1.2*pulse); P(MESHIDX.cylY,tg.x,.15,tg.z,0,tgR*1.4,.04,tgR*1.4,MAT.EMI,1,.7,.3,.8*pulse); Lt(tg.x,3,tg.z,40,28,10,24); }
   for(const o of G.dyn){
     if(o.type==='spark'){ const y=o.y+Math.sin(t*3+o.ph)*.18; P(MESHIDX.sph,o.x,y,o.z,0,.36,.36,.36,MAT.EMI,1,.78,.35,14); }
@@ -427,13 +428,15 @@ let gpuLost=false;
 let rescueN=0;
 function rescueStep(avg){ const g=SET.gfx, floor=Math.min(.75,R.maxScale); let what=''; // never coarser than three quarters of a screen point per pixel, except in an emergency
   if(avg>.2&&(g.msaa||g.shadows>0||g.viewDist>300||R.scale>floor+.01)){ // far too slow (under 5 pictures per second): everything down at once
-    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
+    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.detail=0; g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
     toast('Grafik stark reduziert, damit das Spiel auf diesem Gerät läuft'); return; }
   if(R.scale>floor+.01){ R.scale=Math.max(floor,R.scale*(avg>.09?.55:.72)); R.needResize=true; what='Auflösung'; }
   else if(g.msaa){ g.msaa=false; what='Kantenglättung'; }
   else if(g.shadows>1024){ g.shadows=1024; what='Schatten'; }
+  else if(detailLevel()>1){ g.detail=1; what='Details'; }
   else if(g.viewDist>300||g.traffic>6){ g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); what='Sichtweite'; }
   else if(g.shadows>0){ g.shadows=0; what='Schatten'; }
+  else if(detailLevel()>0){ g.detail=0; what='Details'; }
   else if(g.bloom>0||g.grain){ g.bloom=0; g.grain=false; g.vignette=false; what='Effekte'; }
   else if(avg>.1&&R.scale>.3){ R.scale=Math.max(.3,R.scale*.7); R.needResize=true; return; } // last resort: a coarse picture beats a frozen one
   else return;

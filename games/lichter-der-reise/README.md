@@ -14,8 +14,10 @@ W A S D / arrow keys drive · Space Lichtstoß (boost, costs 5 sparks) · C swap
 ## Structure
 `src/` is bundled by `python3 build.py` into one `index.html`.
 - `renderer.js` WebGPU: sun/moon shadow map, HDR forward pass with 4× MSAA, glass pass, bloom, ACES tonemapping, adaptive resolution.
-- `shaders.js` WGSL materials: GGX lighting with clearcoat, procedural facades, pavers, wet asphalt, water, car paint, rust, foliage, grass.
+- `shaders.js` WGSL materials: GGX lighting with clearcoat, procedural facades, pavers, wet asphalt, water, car paint, rust, foliage, grass. Sky: two mountain ranges on the horizon, moon with halo, Milky Way, cirrus streaks.
 - `openworld.js` map generation (street grids, districts, landmarks, valley, canal, motorway), colliders, road graph.
+- `nature.js` small roadside detail: grass tufts that sway, wild flowers, bushes, reeds, delineator posts, field fences. Tagged with a detail level (Grafik → Natur und Details), drawn only near the camera, never casting shadows.
+- `moments.js` Stille Momente (five quiet viewpoints with a slow camera and a short talk), string lights that stay in each finished chapter's district, fireflies at night and flocks of birds by day.
 - `drive.js` vehicle physics, collisions, traffic, GPS routing. `game.js` time of day, missions, camera, HUD, minimap.
 - `cars.js` / `meshes.js` procedural models of both cars and the characters. `story.js` dialogue and missions.
 - `assets/` the photos used for story cards, portraits and the album.

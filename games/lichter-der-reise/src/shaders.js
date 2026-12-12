@@ -1,14 +1,15 @@
 /* ===== WGSL shaders =====
    Scene uniform layout (floats): viewProj 0, lightVP 16, camPos 32, camRight 36 (w tanX), camUp 40 (w tanY), camFwd 44,
    sunDir 48 (w shadow strength), sunCol 52 (w stars), skyTop 56 (w clouds), skyHor 60 (w fog), skyGround 64 (w sun size),
-   ambTop 68 (w window light), ambBot 72 (w wetness), misc 76 (x lightCount, y time, z shadow texel, w ground haze), lightPos 80, lightCol 208 */
+   ambTop 68 (w window light), ambBot 72 (w wetness), misc 76 (x lightCount, y time, z shadow texel, w ground haze), lightPos 80, lightCol 208,
+   lightGrid 336, fx 592 (x detail level 0-2 from the graphics preset, y night weight) */
 const NL=32;
 const WGSL_COMMON=/* wgsl */`
 const PI=3.14159265;
 struct Scene{
   viewProj:mat4x4f, lightVP:mat4x4f, camPos:vec4f, camRight:vec4f, camUp:vec4f, camFwd:vec4f,
   sunDir:vec4f, sunCol:vec4f, skyTop:vec4f, skyHor:vec4f, skyGround:vec4f, ambTop:vec4f, ambBot:vec4f, misc:vec4f,
-  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>
+  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>, fx:vec4f
 };
 fn lightMask(P:vec3f)->u32{ let c=vec2i(clamp(floor((P.xz-vec2f(S.camFwd.w,S.misc.w))/24.0),vec2f(0.0),vec2f(15.0))); let k=c.y*16+c.x; return S.lightGrid[k>>2u][k&3]; }
 @group(0) @binding(0) var<uniform> S:Scene;
@@ -59,9 +60,11 @@ fn bendJ(q:vec2f)->vec4f{ let x=q.x; let z=q.y; let c1=cos(z/118.0+1.3); let c2=
   return vec4f(1.0+13.0*c2/210.0+14.0*c3/260.0,24.0*c1/118.0+13.0*c2/53.0,20.0*c4/127.0+12.0*c5/49.0,1.0-12.0*c5/190.0+12.0*c6/240.0); }
 // lumpy tree crowns: push sphere vertices in and out with 3D noise
 fn leafDisp(wp:vec3f,dir:vec3f,s:vec3f)->vec3f{
-  let r=min(s.x,min(s.y,s.z)); if(r<0.5){ return wp; }
+  let r=min(s.x,min(s.y,s.z)); let t=S.misc.y;
+  if(r<0.5){ let k=clamp(dir.y+0.5,0.0,1.0); let w=k*k*s.y; /* grass and flowers: only the tips move */
+    return wp+vec3f(sin(t*2.1+wp.x*0.7+wp.z*0.5)+0.5*sin(t*5.3+wp.z*2.1),0.0,cos(t*1.8+wp.z*0.6+wp.x*0.3))*0.07*w; }
   let n=noise3(wp*(1.6/sqrt(r))+vec3f(3.1))*0.65+noise3(wp*(3.7/sqrt(r)))*0.35;
-  let t=S.misc.y; let sway=vec3f(sin(t*1.1+wp.x*0.21+wp.z*0.13),0.0,cos(t*0.9+wp.z*0.19))*0.045*r+vec3f(sin(t*3.7+wp.y*1.3+wp.x),sin(t*4.3+wp.z*1.7),cos(t*3.1+wp.y))*0.012*r;
+  let sway=vec3f(sin(t*1.1+wp.x*0.21+wp.z*0.13),0.0,cos(t*0.9+wp.z*0.19))*0.045*r+vec3f(sin(t*3.7+wp.y*1.3+wp.x),sin(t*4.3+wp.z*1.7),cos(t*3.1+wp.y))*0.012*r;
   return wp+normalize(dir)*(n-0.5)*r*0.42+sway; // crowns breathe in the wind
 }
 @vertex fn vsShadow(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{
@@ -364,21 +367,62 @@ fn fsBody(i:VO,ff:bool)->vec4f{
 const WGSL_SKY=WGSL_COMMON+/* wgsl */`
 struct VO{ @builtin(position) pos:vec4f, @location(0) ndc:vec2f };
 @vertex fn vs(@builtin(vertex_index) vi:u32)->VO{ var p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3)); var o:VO; o.pos=vec4f(p[vi],1.0,1.0); o.ndc=p[vi]; return o; }
+/* Sky dome. Everything here only runs for pixels no geometry covers, so it costs nothing where the city fills the screen.
+   Layers, back to front: gradient, sun or moon, cumulus, cirrus streaks, stars and the Milky Way, then two mountain ranges on the horizon.
+   S.fx.x is the detail level of the graphics preset (0 = Niedrig): the finer layers switch off there. */
+fn ridgeH(az:vec2f,k:f32,o:vec2f,base:f32,amp:f32,fine:f32)->f32{ return base+amp*max(fbm2(az*k+o)-0.32,0.0)+fine*(noise2(az*k*6.0+o*2.0)-0.5); }
 @fragment fn fs(i:VO)->@location(0) vec4f{
   let d=normalize(S.camFwd.xyz+S.camRight.xyz*i.ndc.x*S.camRight.w+S.camUp.xyz*i.ndc.y*S.camUp.w);
-  var c=skyColor(d); let t=S.misc.y;
+  var c=skyColor(d); let t=S.misc.y; let det=S.fx.x; let aa=fwidth(d.y)*1.5+1e-4; // derivatives only in uniform control flow
   let sd=S.sunDir.xyz; let mu=dot(d,sd); let ss=S.skyGround.w;
-  if(ss>0.0){ let disc=smoothstep(1.0-ss,1.0-ss*0.6,mu); c+=S.sunCol.rgb*disc*12.0; }
+  let night=smoothstep(0.3,0.8,S.sunCol.w); // at night sunDir points at the moon
+  if(ss>0.0&&night<0.99){ let disc=smoothstep(1.0-ss,1.0-ss*0.6,mu); c+=S.sunCol.rgb*disc*12.0*(1.0-night); }
+  if(night>0.01){ // moon: a disc with soft seas, and a wide pale halo
+    let r=0.034; let tx=normalize(cross(sd,vec3f(0.0,1.0,0.0))+vec3f(1e-4,0.0,0.0)); let ty=cross(tx,sd); let q=vec2f(dot(d,tx),dot(d,ty))/r;
+    let inD=1.0-smoothstep(0.92,1.02,length(q))*1.0; let front=step(0.0,mu);
+    let seas=fbm2(q*1.6+vec2f(4.0,1.0)); let limb=sqrt(max(0.0,1.0-dot(q,q)));
+    let moonCol=vec3f(0.95,0.95,1.0)*(0.5+0.5*smoothstep(0.38,0.6,seas))*(0.65+0.35*limb)*1.5;
+    c=mix(c,moonCol,inD*front*night);
+    c+=vec3f(0.55,0.65,0.95)*(pow(max(mu,0.0),900.0)*0.35+pow(max(mu,0.0),60.0)*0.05)*night;
+  }
+  var cov=0.0;
   if(d.y>-0.02){
     let sp=d.xz/max(d.y+0.12,0.05);
     let cl=fbm2(sp*0.55+vec2f(t*0.004,0.0)); let cl2=fbm2(sp*1.6+vec2f(t*0.01,3.0));
-    let cov=smoothstep(0.5-S.skyTop.w*0.18,0.85,cl*0.75+cl2*0.35)*S.skyTop.w*smoothstep(-0.02,0.2,d.y);
+    cov=smoothstep(0.5-S.skyTop.w*0.18,0.85,cl*0.75+cl2*0.35)*S.skyTop.w*smoothstep(-0.02,0.2,d.y);
     let lit=S.skyHor.rgb*0.7+S.sunCol.rgb*(0.25+pow(max(mu,0.0),3.0)*0.9)*(0.6+0.6*cl2);
-    c=mix(c,lit*0.8+S.skyTop.rgb*0.25,cov*0.9);
-    let g=floor(d*820.0); let h=hash3(g);
-    let st=step(0.9988,h)*S.sunCol.w*smoothstep(0.02,0.3,d.y)*(1.0-cov)*(0.55+0.45*sin(t*2.0+h*90.0));
-    c+=vec3f(st*3.2)*mix(vec3f(0.75,0.85,1.0),vec3f(1.0,0.95,0.85),fract(h*777.0));
+    let base=mix(1.0,0.72,smoothstep(0.4,0.9,cl2)); // thicker parts are darker underneath
+    c=mix(c,(lit*0.8+S.skyTop.rgb*0.25)*base,cov*0.9);
     c+=S.sunCol.rgb*cov*pow(max(mu,0.0),10.0)*0.35*(1.0-cov*0.6); // silver lining
+    if(det>0.5){ // cirrus: thin high streaks, pink at sunset, nearly invisible at night
+      let sp2=d.xz/max(d.y+0.35,0.1); let w=vec2f(sp2.x*0.35+sp2.y*0.2,sp2.y*2.6-sp2.x*0.5)+vec2f(t*0.0025,0.0);
+      let ci=smoothstep(0.55,0.85,fbm2(w*1.3))*smoothstep(0.3,0.7,noise2(sp2*0.4+vec2f(9.0)))*smoothstep(0.04,0.3,d.y)*(1.0-cov);
+      let cc=S.skyHor.rgb*0.55+S.sunCol.rgb*(0.18+pow(max(mu,0.0),2.0)*0.4);
+      c=mix(c,cc,ci*0.32*(1.0-night));
+    }
+    let g=floor(d*820.0); let h=hash3(g);
+    // Milky Way: a soft band across the night sky with dark dust lanes; more stars inside it
+    let nrm=normalize(vec3f(0.35,0.62,0.7)); let bd=dot(d,nrm); let band=exp(-bd*bd*26.0)*select(0.0,1.0,det>0.5);
+    let thr=0.9988-band*0.0016;
+    let st=step(thr,h)*S.sunCol.w*smoothstep(0.02,0.3,d.y)*(1.0-cov)*(0.55+0.45*sin(t*2.0+h*90.0));
+    c+=vec3f(st*3.2)*mix(vec3f(0.75,0.85,1.0),vec3f(1.0,0.95,0.85),fract(h*777.0));
+    if(band>0.01){ let glow=band*(0.3+0.9*fbm3(d*5.0))*(1.0-0.55*smoothstep(0.45,0.75,noise3(d*11.0+vec3f(3.0))));
+      c+=vec3f(0.5,0.55,0.8)*0.06*glow*S.sunCol.w*(1.0-cov)*smoothstep(0.0,0.3,d.y); }
+  }
+  // distant mountains: a far pale range and a nearer darker one, coloured by the air in between (aerial perspective)
+  if(d.y<0.13){
+    let az=normalize(d.xz+vec2f(1e-5,0.0));
+    let hz=S.skyHor.rgb; let sunAz=normalize(sd.xz+vec2f(1e-5,0.0));
+    let rim=pow(max(dot(az,sunAz),0.0),5.0)*(1.0-smoothstep(0.05,0.45,sd.y))*(1.0-night);
+    let h1=ridgeH(az,2.1,vec2f(3.0,7.0),0.01,0.17,0.007);
+    let farC=mix(S.ambTop.rgb*0.3+S.skyGround.rgb*0.4,hz,0.6)+S.sunCol.rgb*rim*0.035;
+    c=mix(c,farC,1.0-smoothstep(h1-aa,h1+aa,d.y));
+    let h2=ridgeH(az,3.6,vec2f(11.0,2.0),0.0,0.1,0.005)-0.004;
+    var nearC=mix(S.ambTop.rgb*0.18+S.skyGround.rgb*0.6,hz,0.42)+S.sunCol.rgb*rim*0.05;
+    if(det>0.5&&night>0.2){ // little villages light up on the hills at night
+      let cell=floor(vec2f(atan2(az.y,az.x)*260.0,(h2-d.y)*900.0)); let lh=hash2(cell);
+      nearC+=vec3f(1.0,0.62,0.3)*step(0.992,lh)*smoothstep(0.0,0.004,h2-d.y)*night*0.6; }
+    c=mix(c,nearC,1.0-smoothstep(h2-aa,h2+aa,d.y));
   }
   return vec4f(c,1.0);
 }`;
