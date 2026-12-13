@@ -68,3 +68,10 @@ function meshTyre(){ const p=[]; const N=14; for(let i=0;i<=N;i++){ const a=i/N*
 function meshRim(){ return meshLathe([[0.0,0.05],[0.12,0.06],[0.13,0.02],[0.3,0.0],[0.335,0.06],[0.34,-0.2],[0.33,-0.45]],36,'x'); }
 // one spoke for a multi-spoke wheel: box from r=0.09 to 0.33 along +Y, thin in Z
 function meshSpoke(){ const m=meshRBox(0.04,0.12,0.022,0.015,2); for(let i=0;i<m.v.length;i+=8) m.v[i+1]+=0.21; return m; }
+// grass tuft: seven thin blades fanning out from one root, unit height (y -0.5..0.5). The vertex shader lets the tips sway in the wind.
+function meshTuft(){ const m=new MB(); const N=7;
+  for(let k=0;k<N;k++){ const a=k/N*Math.PI*2+(k%2)*.4, lean=.18+.16*((k*37)%5)/4, hgt=.75+.25*((k*53)%7)/6, ca=Math.cos(a), sa=Math.sin(a), w=.07;
+    const px=-sa, pz=ca; const tx=ca*lean, tz=sa*lean, ty=-.5+hgt; const nx=ca*.5, nz=sa*.5, ny=.85; const b=m.n;
+    m.vert(px*w,-.5,pz*w,nx,ny,nz,0,1); m.vert(-px*w,-.5,-pz*w,nx,ny,nz,1,1); m.vert(tx*.55-px*w*.5,-.5+hgt*.55,tz*.55-pz*w*.5,nx,ny,nz,1,.5); m.vert(tx*.55+px*w*.5,-.5+hgt*.55,tz*.55+pz*w*.5,nx,ny,nz,0,.5); m.vert(tx,ty,tz,nx,ny,nz,.5,0);
+    m.quad(b,b+1,b+2,b+3); m.tri(b+3,b+2,b+4); }
+  return m; }
