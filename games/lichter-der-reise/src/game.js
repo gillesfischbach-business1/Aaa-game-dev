@@ -397,6 +397,7 @@ function buildFrame(){
 }
 
 // ---------- loop ----------
+let ldHold=0; // 1: draw one warm-up picture behind the loading screen, 2: then wait until it fades
 let last=0, acc=0, frames=0, adaptT=0, rafLast=0, rafMin=1, panel=1/60, tick=0, slowN=0, calm=0, backoff=2.5, holdW=1, graceUntil=6000; // no judging of speed while the page is still warming up
 function graceFor(ms){ graceUntil=Math.max(graceUntil,performance.now()+ms); }
 function frame(now){
@@ -405,11 +406,12 @@ function frame(now){
   const dtRaw=Math.max(0,(now-last)/1000); last=now;
   const goal=Math.max(panel,cap?1/cap:1/60); if(dtRaw>goal*1.45) slowN++;
   if(window.__manual){ last=now; requestAnimationFrame(frame); return; }
+  if(ldHold===2){ last=now; requestAnimationFrame(frame); return; }
   // The simulation always runs in real time: a slow frame is caught up in several small steps instead of slowing the game down.
   if(G.state!=='pause'&&G.state!=='map'){ const simT=Math.min(dtRaw,.5), n=Math.min(16,Math.max(1,Math.ceil(simT*30),Math.ceil(simT*Math.abs(G.player?G.player.v:0)/1.0))); try{ for(let i=0;i<n;i++) update(simT/n); }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); } }
   try{ buildFrame(); const pl=G.player||{x:0,z:0}; const dark=G.camMode==='dark';
     renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),window.__snapReq||null);
-    window.__snapReq=null; }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); }
+    window.__snapReq=null; if(ldHold===1) R.device.queue.onSubmittedWorkDone().then(()=>{ if(ldHold===1) ldHold=2; },()=>{ ldHold=2; }); }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); }
   // safety net: never an empty picture. Title state without its screen, or a conversation without its text box, puts the UI back.
   if(G.state==='title'&&$('title').hidden&&$('optO').hidden){ $('title').hidden=false; } else if(G.state==='talk'&&UI.dialog.hidden&&dlg.cur&&G.camMode==='orbit'){ UI.dialog.hidden=false; }
   if(dtRaw>.6||now<graceUntil){ requestAnimationFrame(frame); return; } // a single hitch (loading, app switch, rotation) says nothing about the device

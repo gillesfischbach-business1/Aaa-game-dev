@@ -221,7 +221,7 @@ kbd{font-family:var(--body);font-size:12px;border:1px solid var(--line);border-b
 .ld-logo em{color:var(--gold);font-style:italic}
 .ld-sub{font:800 12px var(--body);letter-spacing:.34em;text-transform:uppercase;color:var(--ember)}
 .ld-bar{height:4px;border-radius:4px;background:rgba(243,237,228,.18);overflow:hidden;margin-top:10px;max-width:560px}
-.ld-bar i{display:block;height:100%;width:4%;background:linear-gradient(90deg,var(--ember),var(--gold));box-shadow:0 0 14px var(--gold);transition:width .5s ease}
+.ld-bar i{display:block;height:100%;width:100%;transform:scaleX(.04);transform-origin:0 50%;will-change:transform;background:linear-gradient(90deg,var(--ember),var(--gold));box-shadow:0 0 14px var(--gold)}
 .ld-row{display:flex;justify-content:space-between;max-width:560px;font:600 13px var(--body);color:#d6ccc0;font-variant-numeric:tabular-nums}
 .ld-tip{font:400 14px/1.45 var(--body);color:#d6ccc0;max-width:60ch;min-height:2.9em}
 .ld-tip b{color:var(--gold);font-weight:800}
