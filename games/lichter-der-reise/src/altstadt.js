@@ -58,7 +58,12 @@ function genAltstadt(env){ const D=typeof OSM_ALTSTADT!=='undefined'?OSM_ALTSTAD
   // buildings
   // a box that a real street runs through is left out: in OSM such places are passages or arcades, and the car must get through
   const roadPts=[]; for(const r of D.roads){ if(!r.c) continue; for(let i=0;i<r.p.length-1;i++){ const a=r.p[i], b=r.p[i+1], L=Math.hypot(b[0]-a[0],b[1]-a[1]); for(let s=0;s<=L;s+=1.5) roadPts.push([a[0]+(b[0]-a[0])*s/L,a[1]+(b[1]-a[1])*s/L]); } }
-  const blocksRoad=q=>{ const hu=q.su/2-.3, hv=q.sv/2-.3, R=q.su+q.sv; for(const p of roadPts){ const dx=p[0]-q.x, dz=p[1]-q.z; if(Math.abs(dx)>R||Math.abs(dz)>R) continue; const u=dx*q.ux+dz*q.uz, v=-dx*q.uz+dz*q.ux; if(Math.abs(u)<hu&&Math.abs(v)<hv) return true; } return false; };
+  // the street points are sorted into a coarse grid, so each box only checks the points near it (same result, much faster while loading)
+  const GC=16, grid=new Map(); for(const p of roadPts){ const k=Math.floor(p[0]/GC)+','+Math.floor(p[1]/GC); let a=grid.get(k); if(!a){ a=[]; grid.set(k,a); } a.push(p); }
+  const blocksRoad=q=>{ const hu=q.su/2-.3, hv=q.sv/2-.3, R=q.su+q.sv;
+    for(let gx=Math.floor((q.x-R)/GC);gx<=Math.floor((q.x+R)/GC);gx++) for(let gz=Math.floor((q.z-R)/GC);gz<=Math.floor((q.z+R)/GC);gz++){ const a=grid.get(gx+','+gz); if(!a) continue;
+      for(const p of a){ const dx=p[0]-q.x, dz=p[1]-q.z; if(Math.abs(dx)>R||Math.abs(dz)>R) continue; const u=dx*q.ux+dz*q.uz, v=-dx*q.uz+dz*q.ux; if(Math.abs(u)<hu&&Math.abs(v)<hv) return true; } }
+    return false; };
   const ST=STYLE.altstadt;
   for(const b of D.buildings){ if(b.p.length<3) continue; const church=b.k==='church'; const h=b.h>3?b.h:church?24:rr(ST.h[0],ST.h[1]); const col=church?[.66,.6,.5]:pick(ST.cols);
     const boxes=footprintBoxes(b.p).filter(q=>!blocksRoad(q)); if(!boxes.length) continue; let gx=0,gz=0; for(const q of boxes){ gx+=q.x; gz+=q.z; } gx/=boxes.length; gz/=boxes.length;
@@ -82,10 +87,13 @@ function genAltstadt(env){ const D=typeof OSM_ALTSTADT!=='undefined'?OSM_ALTSTAD
   if(ch){ let x=0,z=0; for(const p of ch.p){ x+=p[0]; z+=p[1]; } LM.cathedral=near([x/ch.p.length,z/ch.p.length]); }
   if(N['Palais Grand Ducal']) LM.palais=near(N['Palais Grand Ducal']);
   // pieces of the street net that touch nothing else are joined to their nearest neighbour, so every place can be reached
-  const comp=new Map(); let cid=0; for(const n0 of graph.nodes.values()){ if(comp.has(n0)) continue; cid++; const st=[n0]; comp.set(n0,cid); while(st.length){ const n=st.pop(); for(const e of n.edges){ const m=e.a===n?e.b:e.a; if(!comp.has(m)){ comp.set(m,cid); st.push(m); } } } }
-  const main=comp.get(nearestNode(LM.belval?LM.belval.x:0,LM.belval?LM.belval.z:400)||[...graph.nodes.values()][0]);
-  for(let pass=0;pass<6;pass++){ const loose=[...graph.nodes.values()].filter(n=>inAZ(n.x,n.z,1)&&comp.get(n)!==main); if(!loose.length) break; const done=new Set();
-    for(const n of loose){ const c=comp.get(n); if(done.has(c)) continue; let best=null,bn=null,bd=1e9; for(const m of loose) if(comp.get(m)===c) for(const o of graph.nodes.values()){ if(comp.get(o)===c) continue; const d=Math.hypot(o.x-m.x,o.z-m.z); if(d<bd){ bd=d; best=o; bn=m; } }
-      if(best){ edge(bn,best,0); const t=comp.get(best); for(const [k,v] of comp) if(v===c) comp.set(k,t); } done.add(c); } }
+  // (plain number arrays instead of Map lookups and squared distances: same joins as before, but a lot faster while loading)
+  const all=[...graph.nodes.values()], NI=new Map(); all.forEach((n,i)=>NI.set(n,i)); const cc=new Int32Array(all.length); let cid=0;
+  for(let i=0;i<all.length;i++){ if(cc[i]) continue; cid++; const st=[all[i]]; cc[i]=cid; while(st.length){ const n=st.pop(); for(const e of n.edges){ const j=NI.get(e.a===n?e.b:e.a); if(j!==undefined&&!cc[j]){ cc[j]=cid; st.push(all[j]); } } } }
+  const main=cc[NI.get(nearestNode(LM.belval?LM.belval.x:0,LM.belval?LM.belval.z:400)||all[0])];
+  for(let pass=0;pass<6;pass++){ const loose=[]; for(let i=0;i<all.length;i++) if(inAZ(all[i].x,all[i].z,1)&&cc[i]!==main) loose.push(i); if(!loose.length) break; const done=new Set();
+    for(const li of loose){ const c=cc[li]; if(done.has(c)) continue; let best=-1,bn=-1,bd=1e18;
+      for(const mi of loose){ if(cc[mi]!==c) continue; const mx=all[mi].x, mz=all[mi].z; for(let oi=0;oi<all.length;oi++){ if(cc[oi]===c) continue; const dx=all[oi].x-mx, dz=all[oi].z-mz, d=dx*dx+dz*dz; if(d<bd){ bd=d; best=oi; bn=mi; } } }
+      if(best>=0){ edge(all[bn],all[best],0); const t=cc[best]; for(let i=0;i<all.length;i++) if(cc[i]===c) cc[i]=t; } done.add(c); } }
   const gr=D.roads.find(r=>r.n==='Grand-Rue'); if(gr) LM.grandrue={x:gr.p[Math.floor(gr.p.length/2)][0],z:gr.p[Math.floor(gr.p.length/2)][1]};
 }

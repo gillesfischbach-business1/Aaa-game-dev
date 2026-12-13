@@ -19,16 +19,21 @@ html = f'''<!doctype html>
 <link rel="manifest" href="manifest.webmanifest"><meta name="theme-color" content="#07060c"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Lichter"><meta name="format-detection" content="telephone=no"><link rel="apple-touch-icon" href="assets/icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;800&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Manrope:wght@400;600;800&display=swap" media="print" onload="this.media='all'">
 <style>
 {(src / 'style.css').read_text(encoding='utf-8')}
 </style>
 </head>
 <body>
 {(src / 'body.html').read_text(encoding='utf-8')}
-<script>
+<script type="text/plain" id="gameCode">
 "use strict";
 {js}
+</script>
+<script>
+/* The loading screen is painted first. The big game script (about 2 MB) only starts one frame later, so its parsing never freezes an empty page. */
+(function(){{ var done=false; function run(){{ if(done) return; done=true; var c=document.getElementById('gameCode'), s=document.createElement('script'); s.text=c.textContent; c.parentNode.removeChild(c); document.body.appendChild(s); }}
+  if(document.hidden) setTimeout(run,0); else requestAnimationFrame(function(){{ setTimeout(run,0); }}); document.addEventListener('visibilitychange',function(){{ if(document.hidden) setTimeout(run,0); }}); }})();
 </script>
 </body>
 </html>

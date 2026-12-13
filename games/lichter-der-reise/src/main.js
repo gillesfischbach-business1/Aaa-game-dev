@@ -78,15 +78,31 @@ function toggleMap(){ if(G.state==='drive'){ G.state='map'; UI.mapO.hidden=false
   // Nothing may be started before the world exists: the buttons stay locked and show the loading step until boot has finished.
   const lockBtns=['btnStart','btnContinue','btnOptTitle'], startLabel=$('btnStart').textContent; const tLoad=performance.now(); const TIPS=['<b>Driften:</b> Umschalt-Taste halten, am Handy bremsen und lenken zugleich.','<b>Auto wechseln:</b> Neben einem geparkten Wagen anhalten, dann C oder ⇄.','<b>Lichtstoß:</b> Fünf Funken sammeln, dann Leertaste oder LICHT.','<b>Kamera:</b> Mit V oder ◉ sitzt ihr im Wagen statt dahinter.','<b>Karte:</b> K zeigt beide Städte und den Weg zum Ziel.','<b>Spielstand:</b> Unter Optionen könnt ihr in die Cloud sichern und am Handy weiterspielen.'];
   let tipN=(Math.random()*TIPS.length)|0; const showTip=()=>{ const el=$('ldTip'); if(el) el.innerHTML=TIPS[tipN++%TIPS.length]; }; showTip(); const tipT=setInterval(showTip,3800);
-  const step=async(t,pct)=>{ $('btnStart').textContent=t; const st=$('ldStep'); if(st){ st.textContent=t; $('ldBar').style.width=pct+'%'; $('ldPct').textContent=pct+' %'; $('ldBarWrap').setAttribute('aria-valuenow',pct); } await new Promise(r=>requestAnimationFrame(()=>setTimeout(r,0))); };
+  /* The progress bar is moved by the browser's compositor (transform animation), not by our script: it keeps gliding even while the script is busy building the world.
+     Each step jumps quickly to its value, then creeps slowly towards the next step, so the bar never stands still. */
+  const bar=$('ldBar'); let barAnim=null, barTxt=-1;
+  const barNow=()=>{ try{ const m=getComputedStyle(bar).transform; const v=m&&m!=='none'?parseFloat(m.split('(')[1]):.04; return isFinite(v)?v:.04; }catch(_){ return .04; } };
+  const moveBar=(pct,next,ms)=>{ if(!bar) return; const from=barNow(), to=Math.max(from,pct/100), far=Math.max(to,next/100*.97);
+    try{ if(barAnim) barAnim.cancel(); barAnim=bar.animate([{transform:'scaleX('+from+')'},{transform:'scaleX('+to+')',offset:Math.min(.5,450/(450+ms))},{transform:'scaleX('+far+')'}],{duration:450+ms,easing:'linear',fill:'forwards'}); }
+    catch(_){ bar.style.transform='scaleX('+to+')'; }
+    const n=Math.round(pct); if(n!==barTxt){ barTxt=n; $('ldPct').textContent=n+' %'; $('ldBarWrap').setAttribute('aria-valuenow',n); } };
+  /* one painted frame; a hidden page (rAF paused) continues anyway after a short wait */
+  const breathe=()=>new Promise(r=>{ let ok=false; const go=()=>{ if(!ok){ ok=true; setTimeout(r,0); } }; requestAnimationFrame(go); setTimeout(go,120); });
+  const step=async(t,pct,next,ms)=>{ $('btnStart').textContent=t; const st=$('ldStep'); if(st){ st.textContent=t; moveBar(pct,next==null?pct:next,ms||1500); } await breathe(); };
   for(const id of lockBtns){ const b=$(id); if(b) b.disabled=true; }
-  try{ initUI(); loadStreetview(); await step('Grafik wird gestartet …',8); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30); initModels(); buildPaints(); updatePaintBtn(); loadPhotoImgs(); await step('Die Städte werden gebaut …',48); buildWorld({lamp:[1,.72,.42]}); genCafes(); await step('Karte wird gezeichnet …',86); buildMapImage();
+  try{ initUI(); loadStreetview(); await step('Grafik wird gestartet …',8,30,4000); await initGPU($('gfx')); loadSettings(); /* after initGPU: the adapter info is needed to choose the first-run preset */ await step('Fahrzeuge werden geladen …',30,48,1200); initModels(); buildPaints(); updatePaintBtn(); loadPhotoImgs();
+    await step('Die Städte werden gebaut …',48,52,800); await buildWorld({lamp:[1,.72,.42]},async(i,n)=>{ const p=48+(84-48)*i/n; moveBar(p,48+(84-48)*(i+1)/n,900); await breathe(); }); genCafes(); await step('Karte wird gezeichnet …',86,94,1000); buildMapImage();
     R.scale=SET.gfx.scale*Math.min(window.devicePixelRatio||1,SET.gfx.dprCap||1.5); applySettings();
     if(R.fallback&&!window.__manual) setTimeout(()=>{ if(!window.__manual) toast('Hinweis: Dein Browser rechnet die Grafik ohne Grafikchip. Das Spiel passt sich an, bleibt aber langsamer.'); },2500);
-    placeAtStart(); G.state='title'; G.camMode='orbit'; G.hour=18.6; await step('Bereit',100); requestAnimationFrame(t=>{ last=t; frame(t); });
+    placeAtStart(); G.state='title'; G.camMode='orbit'; G.hour=18.6;
+    /* warm-up: one picture is drawn behind the loading screen (uploads everything to the graphics chip), then drawing pauses until the screen fades,
+       so the chip is not busy with a hidden 3D scene while the loading animation runs */
+    await step('Licht wird eingeschaltet …',94,99,1500); ldHold=1; graceFor(4000); requestAnimationFrame(t=>{ last=t; frame(t); });
+    await new Promise(r=>{ const t0=performance.now(); const chk=()=>{ if(ldHold===2||window.__manual||performance.now()-t0>4000) r(); else setTimeout(chk,30); }; chk(); });
+    await step('Bereit',100);
     // the loading screen stays for a moment even on fast machines, then fades into the title
-    const wait=window.__manual?0:Math.max(0,2600-(performance.now()-tLoad)); setTimeout(()=>{ G.ready=true; $('btnStart').textContent=startLabel; for(const id of lockBtns){ const b=$(id); if(b) b.disabled=false; } clearInterval(tipT); const L=$('loadO'); if(L){ L.classList.add('done'); setTimeout(()=>{ L.hidden=true; },800); } },wait); }
-  catch(e){ console.error(e); clearInterval(tipT); { const L=$('loadO'); if(L) L.hidden=true; } $('title').hidden=true; $('errO').hidden=false; if(/WGSL|Pipeline/.test(String(e.message))) $('errText').textContent='Interner Grafikfehler: '+e.message; }
+    const wait=window.__manual?0:Math.max(0,2600-(performance.now()-tLoad)); setTimeout(()=>{ ldHold=0; graceFor(3000); G.ready=true; $('btnStart').textContent=startLabel; for(const id of lockBtns){ const b=$(id); if(b) b.disabled=false; } clearInterval(tipT); const L=$('loadO'); if(L){ L.classList.add('done'); setTimeout(()=>{ L.hidden=true; },800); } },wait); }
+  catch(e){ console.error(e); ldHold=0; clearInterval(tipT); { const L=$('loadO'); if(L) L.hidden=true; } $('title').hidden=true; $('errO').hidden=false; if(/WGSL|Pipeline/.test(String(e.message))) $('errText').textContent='Interner Grafikfehler: '+e.message; }
 })();
 
 function cycleView(){ G.view=((G.view||0)+1)%3; toast(['Kamera: hinter dem Auto','Kamera: am Armaturenbrett','Kamera: Stoßstange'][G.view]); }

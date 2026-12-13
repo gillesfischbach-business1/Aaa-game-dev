@@ -271,7 +271,7 @@ function genMotorway(env){ const M=MOTORWAY, cx=(M.x0+M.x1)/2, L=M.x1-M.x0;
 }
 
 // ---------- city grid ----------
-function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
+function genCity(key,env,later){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
   const X=i=>C.cx+i*P, Z=j=>C.cz+j*P;
   // the old town of Luxembourg is built from real map data (altstadt.js): no grid blocks or streets inside that zone
   const OZ=key==='lux'&&typeof OSM_ALTSTADT!=='undefined', zB=(i,j)=>OZ&&i>=-2&&i<=2&&j>=-5&&j<=-1, zV=(i,j)=>OZ&&i>=-1&&i<=2&&j>=-5&&j<=-1, zH=(i,j)=>OZ&&j>=-4&&j<=-1&&i>=-2&&i<=2, zX=(i,j)=>OZ&&i>=-1&&i<=2&&j>=-4&&j<=-1, zE=(i,j)=>OZ&&i>=-2&&i<=3&&j>=-5&&j<=0;
@@ -324,8 +324,10 @@ function genCity(key,env){ const C=CITY[key], n=C.n, P=OW.P, h=OW.W/2;
     if(d==='ufo'){ mapRect('block',x0,z0,x1,z1); ufo((x0+x1)/2,(z0+z1)/2); continue; }
     if(d==='station'){ station(x0,z0,x1,z1); LM.station={x:(x0+x1)/2,z:z0-6}; continue; }
     fillBlock(x0,z0,x1,z1,STYLE[d],env); }
-  if(OZ) genAltstadt(env);
-  if(key==='lux'){ bar(X(-2)+h+14,Z(1)-h-8); LM.bar={x:X(-2)+h+14,z:Z(1)}; LM.view={x:X(-2),z:Z(-2)+40}; }
+  // the rest (old town and bar) can be handed back as a separate step, so the loading screen gets a frame in between; the order stays the same
+  const rest=()=>{ if(OZ) genAltstadt(env);
+    if(key==='lux'){ bar(X(-2)+h+14,Z(1)-h-8); LM.bar={x:X(-2)+h+14,z:Z(1)}; LM.view={x:X(-2),z:Z(-2)+40}; } };
+  if(later) return rest; rest();
 }
 // ---------- ground (with holes for the valley and the canal) ----------
 function genGround(){ const W=WORLD, V=VALLEY, C=CANAL, g=[.13,.2,.08];
@@ -346,9 +348,11 @@ function genSparks(){ sparksAll=[]; for(const r of roadsList){ if(r.osm) continu
     sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); } }
   for(const [x,z] of ALT_SPARKS) sparksAll.push({x,y:1.1,z,ph:rnd()*6,alive:true}); }
 
-function buildWorld(env){ seed=4242; PARKCARS.length=0; statics=[]; globalStatics=[]; colliders=new Map(); cells=new Map(); roadsList=[]; mapItems=[]; graph={nodes:new Map(),edges:[]}; ALT_SPARKS.length=0;
-  genGround(); genCity('lux',env); genValley(env); genMotorway(env); genCity('ehv',env); genCanal(); genSparks(); decorate();
-  statics=bakeWarp(statics);
+/* The world is built in steps. pause(i,n) after each step gives the browser a moment to draw (the loading screen keeps moving).
+   The order of the steps and the seeded random numbers stay the same, so the world is identical with or without pauses. */
+async function buildWorld(env,pause){ seed=4242; PARKCARS.length=0; statics=[]; globalStatics=[]; colliders=new Map(); cells=new Map(); roadsList=[]; mapItems=[]; graph={nodes:new Map(),edges:[]}; ALT_SPARKS.length=0;
+  let luxRest=null; const steps=[genGround,()=>{ luxRest=genCity('lux',env,true); },()=>luxRest(),()=>genValley(env),()=>genMotorway(env),()=>genCity('ehv',env),genCanal,genSparks,decorate,()=>{ statics=bakeWarp(statics); }];
+  for(let i=0;i<steps.length;i++){ steps[i](); if(pause) await pause(i+1,steps.length+1); }
   // tiles are bucketed into the cell of their coarse chunk, so the two levels of detail switch together
   for(const o of statics){ o.small=!!o.nearOnly||(Math.max(o.sx,o.sy,o.sz)<3.2&&!o.L); if(o.ext>CELL*.9){ globalStatics.push(o); continue; } const k=Math.floor((o.bk?o.bk[0]:o.bend?o.cx:o.x)/CELL)+','+Math.floor((o.bk?o.bk[1]:o.bend?o.cz:o.z)/CELL); let a=cells.get(k); if(!a){ a=[]; cells.set(k,a); } a.push(o); }
   statics=[];
