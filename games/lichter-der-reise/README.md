@@ -6,6 +6,8 @@ Léo and Mira can drive their old white van **Fidèle** (EJ 391 YJ) or Valère's
 
 **Play:** https://gillesfischbach-business1.github.io/Aaa-game-dev/games/lichter-der-reise/ (once GitHub Pages is enabled for this repository: Settings → Pages → Deploy from a branch).
 
+**2D version (melonJS):** the same story as a playful top-down 2D game in [`melon/`](melon/README.md), built with the melonJS engine. It runs on WebGPU, WebGL 2 or Canvas, so it also works on older graphics cards. On the PC: `Lichter der Reise 2D starten (melonJS).bat`.
+
 Runs in current Chrome/Edge (desktop and Android) and Safari 26+ (macOS, iOS, iPadOS).
 
 ## Controls

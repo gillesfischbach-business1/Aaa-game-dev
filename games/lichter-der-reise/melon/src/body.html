@@ -1,0 +1,61 @@
+<div id="stage"><div id="screen"></div></div>
+<div id="pops" class="layer"></div>
+<div id="bark" class="bark"></div>
+
+<div id="hud" class="layer" hidden>
+  <div id="obj" class="card tilt-l">
+    <div id="objEye" class="eyebrow">Kapitel 1</div>
+    <div class="objRow"><div id="objArrow" class="arrow">➜</div><div><b id="objTitle"></b><p id="objText"></p></div></div>
+    <div id="objDist" class="dist"></div>
+  </div>
+  <div id="jar" class="card tilt-r"><span class="jarIcon">✦</span><b id="lightN">0</b><small>Funken</small>
+    <div id="boostWrap" class="boost"><div id="boostBar"></div><span>Lichtstoß</span></div></div>
+  <div id="miniWrap"><canvas id="mini" width="180" height="180"></canvas><div id="clock" class="sticker">19:00</div></div>
+  <div id="speedo" class="sticker"><b id="speedN">0</b><small>km/h</small><div id="carName"></div></div>
+</div>
+<div id="tutBox"></div>
+<div id="toast"></div>
+<div id="chapterO"></div>
+<div id="flash"></div>
+
+<div id="touch">
+  <div class="tl"><button id="tLeft" data-k>◀</button><button id="tRight" data-k>▶</button></div>
+  <div class="tr"><button id="tBoost" data-k class="round boost">✦</button><button id="tBrake" data-k class="brake">◼</button><button id="tGas" data-k class="gas">▲</button></div>
+  <div class="ttop"><button id="tSwap" data-k>⇄</button><button id="tMap" data-k>🗺</button><button id="tPause" data-k>⏸</button></div>
+</div>
+
+<div id="dialog" hidden>
+  <div id="dlgBox" class="box">
+    <div id="dlgAv" class="av"></div>
+    <div class="dlgMain"><div id="dlgName"></div><div id="dlgText"></div><div id="choices" hidden></div><div id="dlgHint">weiter ▸</div></div>
+  </div>
+</div>
+<figure id="photo"><div class="tape"></div><img id="photoImg" alt=""><figcaption id="photoCap"></figcaption></figure>
+
+<div id="title" class="over">
+  <div class="doodles"><i>✦</i><i>★</i><i>✧</i><i>♥</i><i>✦</i><i>★</i><i>✧</i></div>
+  <div class="titleCard">
+    <div class="eyebrow">Eine Roadstory · 2D-Fassung mit melonJS</div>
+    <h1><span>Lichter</span> <em>der</em> <span>Reise</span></h1>
+    <p>Léo und Mira sammeln mit ihrem alten Lieferwagen Fidèle die letzten Funken ein: von den Hochöfen in Belval durch die Altstadt, über die A-Route der Lichter bis zum Lichtturm in Eindhoven.</p>
+    <div class="row"><button id="btnNew" class="btn big">Neue Reise</button><button id="btnCont" class="btn ghost big" hidden>Weiterfahren</button></div>
+    <div class="keys" id="keysInfo">W A S D fahren · Leertaste Lichtstoß · Umschalt driften · C Auto wechseln · K Karte · P Pause · L Lackierung · M Ton</div>
+    <a class="small" href="../index.html">Zur 3D-Fassung (WebGPU)</a>
+  </div>
+  <div id="loadInfo" class="small"></div>
+</div>
+
+<div id="mapO" class="over" hidden><div class="mapCard"><div class="eyebrow">Die Karte · Luxemburg bis Eindhoven</div><canvas id="mapC"></canvas>
+  <div class="legend"><span><i style="background:#ffd166"></i>Ziel</span><span><i style="background:#9b5de5"></i>Fotoplatz</span><span><i style="background:#38b000"></i>Zeitfahrt</span><span><i style="background:#ff006e"></i>Ihr</span></div>
+  <button id="btnMapClose" class="btn">Weiter fahren</button></div></div>
+
+<div id="pauseO" class="over" hidden><div class="card big">
+  <div class="eyebrow">Pause</div><h2>Kurz durchatmen</h2>
+  <div id="pauseAlbum"></div>
+  <div class="row wrap"><button id="btnResume" class="btn">Weiter</button><button id="btnPaint" class="btn ghost">🎨 Lackierung</button><button id="btnMute" class="btn ghost">🔊 Ton</button><button id="btnRestart" class="btn ghost">Neue Reise</button></div>
+</div></div>
+
+<div id="endO" class="over" hidden><div class="card big">
+  <div id="endEyebrow" class="eyebrow"></div><h2 id="endTitle"></h2><p id="endText"></p><div id="endStats" class="prog"></div>
+  <div class="row"><button id="btnFree" class="btn">Weiterfahren</button><button id="btnRethink" class="btn">Noch einmal entscheiden</button><button id="btnAgain" class="btn ghost">Neue Reise</button></div>
+</div></div>
