@@ -1,6 +1,6 @@
 @echo off
-rem Lichter der Reise - die verspielte 2D-Fassung, gebaut mit der melonJS-Engine.
-rem Laeuft auch auf aelteren Grafikkarten (z. B. GT 750M): melonJS nimmt WebGPU, sonst WebGL 2, sonst Canvas.
+rem Lichter der Reise - die verspielte 3D-Fassung, gebaut mit der melonJS-Engine (flache 2D-Ansicht: index.html?2d).
+rem Laeuft auch auf aelteren Grafikkarten (z. B. GT 750M): melonJS nimmt WebGPU, sonst WebGL 2. Ohne beides startet die 2D-Ansicht.
 cd /d "%~dp0"
 set "B=%ProgramFiles%\Google\Chrome\Application\chrome.exe"
 if not exist "%B%" set "B=%ProgramFiles(x86)%\Google\Chrome\Application\chrome.exe"

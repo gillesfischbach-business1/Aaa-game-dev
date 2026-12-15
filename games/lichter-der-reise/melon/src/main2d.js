@@ -12,14 +12,19 @@ async function boot(){
   bindUI(); if(isTouch){ document.body.classList.add('touch'); UI.keysInfo.textContent='Tasten am Rand: lenken, Gas, Bremse, ✦ Lichtstoß, ⇄ Auto wechseln, 🗺 Karte'; }
   UI.loadInfo.textContent='Welt wird gebaut …';
   buildWorld(); buildHash(); spawnSparks(); spawnTraffic(); bakeMap(); loadPhotoImgs();
-  const app=new me.Application(960,540,{parent:'screen',scaleMethod:'flex',scaleTarget:$('stage'),renderer:/canvas/.test(location.search)?me.video.CANVAS:/webgl/.test(location.search)?me.video.WEBGL:me.video.AUTO,backgroundColor:'#a8dc7a',antiAlias:true,subPixel:true,powerPreference:'high-performance'});
+  const opt={parent:'screen',scaleMethod:'flex',scaleTarget:$('stage'),renderer:/canvas/.test(location.search)?me.video.CANVAS:/webgl/.test(location.search)?me.video.WEBGL:me.video.AUTO,backgroundColor:MODE3D?'#cfe9ff':'#a8dc7a',antiAlias:true,subPixel:!MODE3D,powerPreference:'high-performance'};
+  if(MODE3D) opt.cameraClass=me.Camera3d; // die Entscheidung für 3D: melonJS bekommt eine perspektivische Kamera
+  const app=new me.Application(960,540,opt);
   await app.init(); APP=app;
-  me.event.on(me.event.CANVAS_ONRESIZE,()=>{ app.viewport.setBounds(X(WORLD.x0),X(WORLD.z0),X(WORLD.x1-WORLD.x0),X(WORLD.z1-WORLD.z0)); });
+  // ohne Grafikkarten-Tiefenpuffer (nur Canvas) geht kein 3D: dann automatisch die flache Ansicht
+  if(MODE3D&&!app.renderer.supportsDepthBuffer){ location.replace(location.pathname+'?2d'); return; }
+  if(!MODE3D) me.event.on(me.event.CANVAS_ONRESIZE,()=>{ app.viewport.setBounds(X(WORLD.x0),X(WORLD.z0),X(WORLD.x1-WORLD.x0),X(WORLD.z1-WORLD.z0)); });
   bindKeys(); bindTouch();
-  me.state.set(me.state.PLAY,new PlayStage()); me.state.change(me.state.PLAY);
+  if(MODE3D){ use3d(); document.body.classList.add('v3d'); } else { const a=$('lnkView'); if(a){ a.textContent='3D-Ansicht'; a.href=location.pathname; } }
+  me.state.set(me.state.PLAY,MODE3D?new PlayStage3D():new PlayStage()); me.state.change(me.state.PLAY);
   // Startbild im Hintergrund: Fidèle wartet vor der Belval Plaza
   placeAtStart(); G.state='title'; G.hour=19.2;
-  const rn=app.renderer.type||app.renderer.constructor.name; UI.loadInfo.textContent='melonJS '+(me.version||'')+' · Grafik: '+rn;
+  const rn=app.renderer.type||app.renderer.constructor.name; UI.loadInfo.textContent='melonJS '+(me.version||'')+' · '+(MODE3D?'3D':'2D')+' · Grafik: '+rn;
   const sv=loadSave(); UI.btnCont.hidden=!(sv&&sv.mission>=0);
   UI.btnNew.onclick=()=>{ Music.start(); startGame(); };
   UI.btnCont.onclick=()=>{ Music.start(); continueGame(loadSave()); };

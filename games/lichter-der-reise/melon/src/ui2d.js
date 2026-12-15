@@ -63,16 +63,18 @@ function drawMarkers(g,P,s){ const pl=G.player;
   const tg=currentTarget(); if(tg){ const [a,b]=P(tg.x,tg.z); g.fillStyle='#ffd166'; g.strokeStyle='#2b1d3a'; g.lineWidth=2*s; g.beginPath(); for(let k=0;k<10;k++){ const an=k*Math.PI/5-Math.PI/2, r=(k%2?3:7)*s; g.lineTo(a+Math.cos(an)*r,b+Math.sin(an)*r); } g.closePath(); g.fill(); g.stroke(); }
   if(G.parked){ const [a,b]=P(G.parked.x,G.parked.z); g.fillStyle=G.parked.kind==='smaragd'?'#2d6a4f':'#f8f9fa'; g.strokeStyle='#2b1d3a'; g.lineWidth=1.5*s; g.beginPath(); g.arc(a,b,4*s,0,7); g.fill(); g.stroke(); }
   const [a,b]=P(pl.x,pl.z); g.save(); g.translate(a,b); g.rotate(pl.h); g.fillStyle='#ff006e'; g.strokeStyle='#fff'; g.lineWidth=2*s; g.beginPath(); g.moveTo(8*s,0); g.lineTo(-5*s,-5*s); g.lineTo(-2*s,0); g.lineTo(-5*s,5*s); g.closePath(); g.fill(); g.stroke(); g.restore(); }
+// in 3D zeigt die Minikarte immer in Fahrtrichtung nach oben
+function hudRot(){ return MODE3D?CAM3.yaw+Math.PI/2:0; }
 function drawMini(){ const c=UI.mini, g=c.getContext('2d'), W=c.width, H=c.height, pl=G.player; if(!MAPIMG) return; const zoom=1.6;
   g.save(); g.clearRect(0,0,W,H); g.beginPath(); g.arc(W/2,H/2,W/2-3,0,7); g.clip(); g.fillStyle='#b7e4a0'; g.fillRect(0,0,W,H);
-  const cx=(pl.x-WORLD.x0)*MAPK, cz=(pl.z-WORLD.z0)*MAPK; g.translate(W/2,H/2); g.scale(zoom,zoom); g.translate(-cx,-cz); g.drawImage(MAPIMG,0,0);
+  const cx=(pl.x-WORLD.x0)*MAPK, cz=(pl.z-WORLD.z0)*MAPK; g.translate(W/2,H/2); g.rotate(-hudRot()); g.scale(zoom,zoom); g.translate(-cx,-cz); g.drawImage(MAPIMG,0,0);
   drawMarkers(g,(x,z)=>[(x-WORLD.x0)*MAPK,(z-WORLD.z0)*MAPK],1/zoom*1.3); g.restore(); }
 function updateHud(dt){ if(toastT>0){ toastT-=dt; if(toastT<=0) UI.toast.classList.remove('show'); }
   if(barkTimer>0&&G.player){ barkTimer-=dt; const [sx,sy]=worldToCss(G.player.x,G.player.z-5); UI.bark.style.left=sx+'px'; UI.bark.style.top=sy+'px'; if(barkTimer<=0) hideBark(); }
   if(UI.hud.hidden||!G.player) return; const pl=G.player;
   UI.lightN.textContent=G.light; UI.speedN.textContent=Math.round(Math.abs(pl.v)*3.6); UI.boostBar.style.transform='scaleX('+(G.boostT>0?G.boostT/2.6:Math.min(1,G.light/5))+')'; UI.boostWrap.classList.toggle('ready',G.light>=5&&G.boostT<=0);
   const hh=Math.floor(G.hour), mm=Math.floor((G.hour-hh)*60); UI.clock.textContent=(NIGHT>.5?'🌙 ':NIGHT>0?'🌇 ':'☀️ ')+String(hh).padStart(2,'0')+':'+String(mm).padStart(2,'0');
-  const tg=currentTarget(); if(tg){ const a=Math.atan2(tg.z-pl.z,tg.x-pl.x); UI.objArrow.style.transform='rotate('+a+'rad)'; UI.objArrow.hidden=false; if(!G.trial&&!G.event) UI.objDist.textContent=Math.round(Math.hypot(tg.x-pl.x,tg.z-pl.z))+' m'; }
+  const tg=currentTarget(); if(tg){ const a=Math.atan2(tg.z-pl.z,tg.x-pl.x); UI.objArrow.style.transform='rotate('+(a-hudRot())+'rad)'; UI.objArrow.hidden=false; if(!G.trial&&!G.event) UI.objDist.textContent=Math.round(Math.hypot(tg.x-pl.x,tg.z-pl.z))+' m'; }
   else { UI.objArrow.hidden=true; UI.objDist.textContent=''; }
   drawMini(); }
 
