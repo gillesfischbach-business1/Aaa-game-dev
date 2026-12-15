@@ -18,6 +18,7 @@ button:focus-visible{outline:3px dashed var(--pink);outline-offset:3px}
 .row{display:flex;gap:12px;justify-content:center;margin-top:16px}.row.wrap{flex-wrap:wrap}
 .small{font-size:13px;color:#6c5b7b}
 a.small{color:var(--lilac);display:inline-block;margin-top:14px}
+span.small{display:inline-block;margin-top:14px}span.small a{color:var(--lilac)}
 
 /* HUD */
 #obj{position:fixed;left:max(14px,env(safe-area-inset-left));top:max(14px,env(safe-area-inset-top));max-width:340px;pointer-events:none}
@@ -59,8 +60,8 @@ a.small{color:var(--lilac);display:inline-block;margin-top:14px}
 @keyframes popUp{0%{transform:translate(-50%,-30%) scale(.2) rotate(var(--r))}25%{transform:translate(-50%,-70%) scale(1.25) rotate(var(--r))}45%{transform:translate(-50%,-80%) scale(1) rotate(var(--r))}100%{transform:translate(-50%,-160%) scale(.9) rotate(var(--r));opacity:0}}
 
 /* Hinweise */
-#toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translate(-50%,-160%) rotate(-1deg);z-index:7;background:var(--mint);border:3px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:8px 16px;font-weight:600;max-width:min(560px,80vw);text-align:center;transition:transform .3s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
-#toast.show{transform:translate(-50%,0) rotate(-1deg)}
+#toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translate(-50%,-160%) rotate(-1deg);visibility:hidden;z-index:7;background:var(--mint);border:3px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:8px 16px;font-weight:600;max-width:min(560px,80vw);text-align:center;transition:transform .3s cubic-bezier(.3,1.6,.5,1),visibility .3s;pointer-events:none}
+#toast.show{transform:translate(-50%,0) rotate(-1deg);visibility:visible}
 #tutBox{position:fixed;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translate(-50%,200%);background:var(--sky);border:3px solid var(--ink);border-radius:16px;box-shadow:4px 4px 0 var(--ink);padding:8px 18px;font-weight:700;font-size:17px;text-align:center;transition:transform .35s cubic-bezier(.3,1.6,.5,1);pointer-events:none}
 #tutBox.show{transform:translate(-50%,0) rotate(1deg)}#tutBox small{display:block;font-size:11px;font-weight:600;opacity:.75}
 #chapterO{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%) scale(0) rotate(-12deg);z-index:8;text-align:center;background:var(--gold);border:4px solid var(--ink);border-radius:26px;box-shadow:8px 8px 0 var(--ink);padding:14px 34px 18px;pointer-events:none;transition:transform .5s cubic-bezier(.3,1.7,.5,1),opacity .5s}
@@ -88,8 +89,8 @@ a.small{color:var(--lilac);display:inline-block;margin-top:14px}
 .btn.choice{text-align:left;background:#fff;font-size:16px;padding:8px 14px;transform:rotate(var(--r))}
 .btn.choice:hover,.btn.choice:focus-visible{background:var(--gold)}
 #photo{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));margin:0;width:min(460px,70vw);background:#fff;border:3px solid var(--ink);padding:10px 10px 6px;box-shadow:8px 8px 0 var(--ink);z-index:9;
-  transform:translate(-50%,-140%) rotate(-8deg);transition:transform .55s cubic-bezier(.3,1.4,.5,1);pointer-events:none}
-#photo.show{transform:translate(-50%,0) rotate(-2.5deg)}
+  transform:translate(-50%,-140%) rotate(-8deg);visibility:hidden;transition:transform .55s cubic-bezier(.3,1.4,.5,1),visibility .55s;pointer-events:none}
+#photo.show{transform:translate(-50%,0) rotate(-2.5deg);visibility:visible}
 #photo img{width:100%;max-height:40vh;object-fit:cover;display:block;border:2px solid var(--ink)}
 #photo figcaption{font-family:var(--hand);font-size:20px;text-align:center;padding:4px 0 0}
 .tape{position:absolute;left:50%;top:-14px;width:110px;height:28px;background:rgba(255,209,102,.8);border:2px dashed rgba(43,29,58,.35);transform:translateX(-50%) rotate(3deg)}
@@ -108,6 +109,7 @@ a.small{color:var(--lilac);display:inline-block;margin-top:14px}
 .polaroid span{display:block;font-family:var(--hand);font-size:14px;line-height:1.1;padding:3px 0}
 .polaroid.todo{opacity:.55}
 #title{background:radial-gradient(circle at 30% 20%,#ffafcc 0,transparent 40%),radial-gradient(circle at 80% 70%,#a2d2ff 0,transparent 45%),radial-gradient(circle at 60% 30%,#ffd166 0,transparent 35%),#cdb4db}
+body.v3d #title{background:radial-gradient(circle at 30% 20%,#ffafcc66 0,transparent 40%),radial-gradient(circle at 80% 70%,#a2d2ff55 0,transparent 45%),#cdb4db40}
 .titleCard{position:relative;background:var(--cream);border:4px solid var(--ink);border-radius:30px;box-shadow:10px 10px 0 var(--ink);padding:26px 30px;max-width:620px;text-align:center;transform:rotate(-1deg);animation:boxPop .6s cubic-bezier(.3,1.6,.5,1)}
 .titleCard h1{font-size:clamp(44px,9vw,78px);line-height:.95;margin:8px 0 12px}
 .titleCard h1 span{display:inline-block;color:var(--gold);-webkit-text-stroke:3px var(--ink);paint-order:stroke fill;text-shadow:5px 5px 0 var(--ink);animation:bob 2.4s ease-in-out infinite}

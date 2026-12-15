@@ -36,7 +36,8 @@ function updatePhotos(dt,pl){ const got=G.photos||(G.photos=[]);
 G.photoImg={};
 function loadPhotoImgs(){ for(const s of PHOTO_SPOTS){ try{ const v=localStorage.getItem('ldr2d_photo_'+s.id); if(v) G.photoImg[s.id]=v; }catch(e){} } }
 function takeSnap(id){ // Bildschirmfoto mit melonJS (renderer.toDataURL), verkleinert fürs Album
-  try{ const pr=APP.renderer.toDataURL('image/jpeg',.8); Promise.resolve(pr).then(url=>{ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=320; c.height=Math.round(320*im.height/im.width);
+  // gleich nach dem Zeichnen eines Bildes auslesen, sonst ist das 3D-Bild schon wieder gelöscht
+  try{ const pr=new Promise((ok,no)=>me.event.once(me.event.GAME_AFTER_DRAW,()=>{ try{ if(APP.renderer.flush) APP.renderer.flush(); ok(APP.renderer.getCanvas().toDataURL('image/jpeg',.8)); }catch(e){ no(e); } })); pr.then(url=>{ const im=new Image(); im.onload=()=>{ const c=document.createElement('canvas'); c.width=320; c.height=Math.round(320*im.height/im.width);
     c.getContext('2d').drawImage(im,0,0,c.width,c.height); const u=c.toDataURL('image/jpeg',.75); G.photoImg[id]=u; try{ localStorage.setItem('ldr2d_photo_'+id,u); }catch(e){} }; im.src=url; }).catch(()=>{}); }catch(e){} }
 function renderAlbum(el){ const M=MISSIONS[G.mission], got=G.photos||[], gold=trialMedals().gold, nPaint=PAINTS.filter((p,k)=>paintUnlocked(k)).length;
   let h='<div class="prog"><div><b>'+(M?'Kapitel '+M.ch+' / 4':'Frei')+'</b><small>'+(M?CHAPTERS[M.ch]:'Geschichte beendet')+'</small></div><div><b>'+got.length+' / '+PHOTO_SPOTS.length+'</b><small>Fotos</small></div><div><b>'+nPaint+' / '+PAINTS.length+'</b><small>Lackierungen</small></div><div><b>'+trialMedals().all+' / '+TRIALS.length+'</b><small>Zeitfahrten ('+gold+' Gold)</small></div></div>';
