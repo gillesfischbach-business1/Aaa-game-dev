@@ -202,7 +202,7 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   const gr=post.grade||{}, gS=gr.s||[1,1,1], gH=gr.h||[1,1,1], cw0=R.canvas.clientWidth*(window.devicePixelRatio||1), ratio=cw0>0?R.W/cw0:1;
   const night=clamp((env.stars||0)*1.4,0,1);
   compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette,
-    (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0, aoOn?1:0, raysOn?.4*raysK:0, lvl>=1?1:0,
+    (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0, aoOn?1:0, raysOn?.26*raysK:0, lvl>=1?1:0,
     gS[0],gS[1],gS[2],gr.c||0, gH[0],gH[1],gH[2],lvl>=1?clamp(.1+(1-ratio)*.5,.1,.3):0,
     R.aeTarget||.17,.72,lerp(1.45,1.12,night),dofOn?Math.min(1,dofK):0, window.__fxDebug||0,0,0,0]);
   d.queue.writeBuffer(R.compBuf,0,compF);

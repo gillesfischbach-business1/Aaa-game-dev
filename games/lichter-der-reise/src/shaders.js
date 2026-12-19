@@ -35,10 +35,10 @@ fn skyColor(dir:vec3f)->vec3f{
 fn lampGlow(O:vec3f,dir:vec3f,t:f32)->vec3f{
   if(S.fx.z<1.5){ return vec3f(0.0); }
   let n=i32(S.misc.x); if(n==0){ return vec3f(0.0); }
-  let dens=0.0007+0.0011*S.ambBot.w+S.skyHor.w*0.15; var g=vec3f(0.0);
+  let dens=(0.0007+0.0011*S.ambBot.w+S.skyHor.w*0.15)*0.6; var g=vec3f(0.0);
   for(var k=0;k<n;k++){ let lc=S.lightCol[k]; let q=S.lightPos[k].xyz-O; let b=dot(q,dir); let h2=max(dot(q,q)-b*b,0.04); let h=sqrt(h2);
-    if(h>lc.w*0.5){ continue; }
-    let I=(atan((t-b)/h)-atan(-b/h))/h; g+=lc.rgb*min(I,10.0)*(1.0-smoothstep(lc.w*0.15,lc.w*0.5,h))*exp(-max(b,0.0)*0.012); }
+    if(h>lc.w*0.35){ continue; }
+    let I=(atan((t-b)/h)-atan(-b/h))/h; g+=lc.rgb*min(I,10.0)*(1.0-smoothstep(lc.w*0.1,lc.w*0.35,h))*exp(-max(b,0.0)*0.012); }
   return g*dens; }`;
 
 const WGSL_SCENE=WGSL_COMMON+/* wgsl */`
@@ -103,9 +103,9 @@ fn shadowFarAt(P:vec3f,N:vec3f)->f32{
   let q=S.lightVP2*vec4f(P+N*0.25,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
   if(any(uv<vec2f(0.001)) || any(uv>vec2f(0.999)) || q.z>1.0){ return 1.0; }
   let t=1.0/f32(textureDimensions(shadowFar).x); var s=0.0;
-  for(var k=0;k<4;k++){ let o=vec2f(f32(k&1)-0.5,f32(k>>1)-0.5)*1.2*t; s+=textureSampleCompareLevel(shadowFar,shadowSmp,uv+o,q.z-0.0004); }
+  for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowFar,shadowSmp,uv+vec2f(f32(x),f32(y))*1.6*t,q.z-0.0004); } }
   let edge=smoothstep(0.8,1.0,max(abs(q.x),abs(q.y)));
-  return mix(s*0.25,1.0,edge); }
+  return mix(s/9.0*0.85+0.15,1.0,edge); } // far shadows a touch lighter: softer, less blotchy in the distance
 fn shadowAt(P:vec3f,N:vec3f,px:vec2f)->f32{
   if(S.sunDir.w<=0.001){ return 1.0; }
   let far=S.fx.w>0.5;
@@ -407,7 +407,7 @@ fn fsBody(i:VO,ff:bool)->vec4f{
   if(direct&&S.carN.x>0.5&&N.y>0.6&&i.wp.y<0.7){ s.ao*=carAO(i.wp.xz); }
   if(direct){ let sh=shadowAt(i.wp,N,i.pos.xy); s.em+=leafEm*sh; col=shade(i.wp,V,s,sh); }
   let lw=vec3f(0.2126,0.7152,0.0722);
-  gMask=clamp(dot(gAmb,lw)/max(dot(col,lw),1e-4),0.0,1.0)*(1.0-fogAmt(i.wp,dist));
+  gMask=clamp(dot(gAmb,lw)/max(dot(col,lw),1e-4),0.0,1.0)*(1.0-fogAmt(i.wp,dist))*(1.0-0.5*smoothstep(0.85,0.98,N.y)); // wide flat ground gets at most half the AO, avoids blotches
   // atmosphere: distance + height fog tinted by sky in view direction, then lamp light scattered in the air between camera and surface
   col=applyFog(col,i.wp,V,dist,1.0)+lampGlow(S.camPos.xyz,-V,dist);
   return vec4f(col,cutA);
