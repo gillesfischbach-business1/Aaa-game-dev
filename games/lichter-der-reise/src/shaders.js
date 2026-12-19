@@ -9,7 +9,7 @@ const PI=3.14159265;
 struct Scene{
   viewProj:mat4x4f, lightVP:mat4x4f, camPos:vec4f, camRight:vec4f, camUp:vec4f, camFwd:vec4f,
   sunDir:vec4f, sunCol:vec4f, skyTop:vec4f, skyHor:vec4f, skyGround:vec4f, ambTop:vec4f, ambBot:vec4f, misc:vec4f,
-  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>, fx:vec4f
+  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>, fx:vec4f, lightVP2:mat4x4f, carN:vec4f, cars:array<vec4f,48>
 };
 fn lightMask(P:vec3f)->u32{ let c=vec2i(clamp(floor((P.xz-vec2f(S.camFwd.w,S.misc.w))/24.0),vec2f(0.0),vec2f(15.0))); let k=c.y*16+c.x; return S.lightGrid[k>>2u][k&3]; }
 @group(0) @binding(0) var<uniform> S:Scene;
@@ -29,7 +29,17 @@ fn skyColor(dir:vec3f)->vec3f{
   let sd=S.sunDir.xyz; let mu=max(dot(dir,sd),0.0);
   c+=S.sunCol.rgb*(pow(mu,5.0)*0.22+pow(mu,40.0)*0.5)*smoothstep(-0.25,0.05,y+0.1);
   return c;
-}`;
+}
+/* light in the air: every lamp near the camera lights up the haze along the view ray (closed-form integral of 1/d^2 along the ray),
+   so street lamps, shop lights and headlights get a soft glowing halo at night or in rain. Light effects level 2 and up (S.fx.z>=2). */
+fn lampGlow(O:vec3f,dir:vec3f,t:f32)->vec3f{
+  if(S.fx.z<1.5){ return vec3f(0.0); }
+  let n=i32(S.misc.x); if(n==0){ return vec3f(0.0); }
+  let dens=0.0007+0.0011*S.ambBot.w+S.skyHor.w*0.15; var g=vec3f(0.0);
+  for(var k=0;k<n;k++){ let lc=S.lightCol[k]; let q=S.lightPos[k].xyz-O; let b=dot(q,dir); let h2=max(dot(q,q)-b*b,0.04); let h=sqrt(h2);
+    if(h>lc.w*0.5){ continue; }
+    let I=(atan((t-b)/h)-atan(-b/h))/h; g+=lc.rgb*min(I,10.0)*(1.0-smoothstep(lc.w*0.15,lc.w*0.5,h))*exp(-max(b,0.0)*0.012); }
+  return g*dens; }`;
 
 const WGSL_SCENE=WGSL_COMMON+/* wgsl */`
 struct Inst{ a:vec4f, b:vec4f, c:vec4f, d:vec4f };
@@ -38,6 +48,7 @@ struct Inst{ a:vec4f, b:vec4f, c:vec4f, d:vec4f };
 @group(0) @binding(3) var shadowSmp:sampler_comparison;
 @group(0) @binding(4) var atlas:texture_2d<f32>;
 @group(0) @binding(5) var linSmp:sampler;
+@group(0) @binding(6) var shadowFar:texture_depth_2d; // second, coarse sun shadow map for the distance (fx level 2+)
 struct VO{ @builtin(position) pos:vec4f, @location(0) wp:vec3f, @location(1) n:vec3f, @location(2) lp:vec3f, @location(3) on:vec3f,
   @location(4) col:vec4f, @location(5) @interpolate(flat) mat:vec4f, @location(6) uv:vec2f, @location(7) @interpolate(flat) sc:vec4f };
 fn rot(v:vec3f,it:Inst)->vec3f{
@@ -67,31 +78,69 @@ fn leafDisp(wp:vec3f,dir:vec3f,s:vec3f)->vec3f{
   let sway=vec3f(sin(t*1.1+wp.x*0.21+wp.z*0.13),0.0,cos(t*0.9+wp.z*0.19))*0.045*r+vec3f(sin(t*3.7+wp.y*1.3+wp.x),sin(t*4.3+wp.z*1.7),cos(t*3.1+wp.y))*0.012*r;
   return wp+normalize(dir)*(n-0.5)*r*0.42+sway; // crowns breathe in the wind
 }
-@vertex fn vsShadow(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{
-  let it=I[ii]; var wp=rot(p*it.b.xyz,it)+it.a.xyz; if(floor(it.b.w)==11.0){ wp=leafDisp(wp,rot(p,it),it.b.xyz); } if(it.d.w>0.5){ wp=bendP(wp); } return S.lightVP*vec4f(wp,1.0);
-}
+fn shadowWP(p:vec3f,ii:u32)->vec3f{ let it=I[ii]; var wp=rot(p*it.b.xyz,it)+it.a.xyz; if(floor(it.b.w)==11.0){ wp=leafDisp(wp,rot(p,it),it.b.xyz); } if(it.d.w>0.5){ wp=bendP(wp); } return wp; }
+@vertex fn vsShadow(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{ return S.lightVP*vec4f(shadowWP(p,ii),1.0); }
+@vertex fn vsShadow2(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{ return S.lightVP2*vec4f(shadowWP(p,ii),1.0); }
 // analytic exponential height fog with forward scattering toward the sun
-fn applyFog(col:vec3f,P:vec3f,V:vec3f,dist:f32,a:f32)->vec3f{
+fn fogAmt(P:vec3f,dist:f32)->f32{
   let b=0.028; let cy=max(S.camPos.y,-40.0); let py=max(P.y,-40.0); let dy=py-cy;
   var k=exp(-b*cy); if(abs(dy)>0.01){ k=(exp(-b*cy)-exp(-b*py))/(b*dy); }
-  let f=clamp(1.0-exp(-dist*S.skyHor.w*1.15*k),0.0,0.985);
+  return clamp(1.0-exp(-dist*S.skyHor.w*1.15*k),0.0,0.985); }
+fn applyFog(col:vec3f,P:vec3f,V:vec3f,dist:f32,a:f32)->vec3f{
+  let f=fogAmt(P,dist);
   let mu=max(dot(-V,S.sunDir.xyz),0.0);
   let ins=skyColor(-V)*0.92+S.sunCol.rgb*S.sunDir.w*(0.05*pow(mu,6.0)+0.02*pow(mu,2.0));
   return mix(col,ins*a,f);
 }
-fn shadowAt(P:vec3f,N:vec3f)->f32{
-  if(S.sunDir.w<=0.001){ return 1.0; }
-  let q=S.lightVP*vec4f(P+N*0.06,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
+/* Sun shadow. S.fx.z picks the filter: 1 = 3x3 PCF (the old look, cheapest), 2 = 16-tap Vogel disk turned per pixel (soft, round edges;
+   4 probe taps first, the other 12 only in the half shadow), 3 = like 2 with a blocker search first, so the edge is sharp where the
+   shadow touches its caster and grows softer with distance (contact hardening, as with a real sun). The pattern does not move with
+   time: there is no temporal smoothing, so moving noise would crawl. */
+fn ign(p:vec2f)->f32{ return fract(52.9829189*fract(dot(p,vec2f(0.06711056,0.00583715)))); }
+fn vogel(k:i32,n:f32,a:f32)->vec2f{ let r=sqrt((f32(k)+0.5)/n); let th=f32(k)*2.39996323+a; return vec2f(cos(th),sin(th))*r; }
+/* far map: about 420 m wide in front of the camera, 4 taps; it takes over where the sharp near map ends */
+fn shadowFarAt(P:vec3f,N:vec3f)->f32{
+  let q=S.lightVP2*vec4f(P+N*0.25,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
   if(any(uv<vec2f(0.001)) || any(uv>vec2f(0.999)) || q.z>1.0){ return 1.0; }
-  let t=S.misc.z; var s=0.0;
-  for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vec2f(f32(x),f32(y))*t*1.2,q.z-0.0005); } }
-  s/=9.0;
+  let t=1.0/f32(textureDimensions(shadowFar).x); var s=0.0;
+  for(var k=0;k<4;k++){ let o=vec2f(f32(k&1)-0.5,f32(k>>1)-0.5)*1.2*t; s+=textureSampleCompareLevel(shadowFar,shadowSmp,uv+o,q.z-0.0004); }
+  let edge=smoothstep(0.8,1.0,max(abs(q.x),abs(q.y)));
+  return mix(s*0.25,1.0,edge); }
+fn shadowAt(P:vec3f,N:vec3f,px:vec2f)->f32{
+  if(S.sunDir.w<=0.001){ return 1.0; }
+  let far=S.fx.w>0.5;
+  let q=S.lightVP*vec4f(P+N*0.06,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
+  if(any(uv<vec2f(0.001)) || any(uv>vec2f(0.999)) || q.z>1.0){ if(far){ return mix(1.0,shadowFarAt(P,N),S.sunDir.w); } return 1.0; }
+  let t=S.misc.z; var s=0.0; let lvl=S.fx.z;
+  if(lvl<1.5){
+    for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vec2f(f32(x),f32(y))*t*1.2,q.z-0.0005); } }
+    s/=9.0;
+  } else {
+    let ang=ign(px)*6.2831853; var rad=1.9;
+    if(lvl>2.5){ // blocker search: how far above the receiver is the caster? (light depth spans 10..420 m)
+      let sz=vec2f(textureDimensions(shadowTex)); var bs=0.0; var bn=0.0;
+      for(var k=0;k<8;k++){ let c=clamp(vec2i((uv+vogel(k,8.0,ang)*7.0*t)*sz),vec2i(0),vec2i(sz)-1); let z=textureLoad(shadowTex,c,0); if(z<q.z-0.0008){ bs+=z; bn+=1.0; } }
+      if(bn>0.5){ let pen=(q.z-bs/bn)*410.0; rad=clamp(pen*0.03/(116.0*t),1.0,7.0); } else { rad=0.0; }
+    }
+    let bias=0.0005+0.00012*rad;
+    if(rad==0.0){ s=1.0; } else {
+    for(var k=0;k<4;k++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vogel(k*4+1,16.0,ang)*rad*t,q.z-bias); }
+    if(s>0.0&&s<4.0){ for(var k=0;k<16;k++){ if(k%4==1){ continue; } s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vogel(k,16.0,ang)*rad*t,q.z-bias); } s/=16.0; }
+    else { s/=4.0; } }
+  }
   let edge=smoothstep(0.85,1.0,max(abs(q.x),abs(q.y)));
-  return mix(1.0,mix(1.0,s,S.sunDir.w),1.0-edge);
+  var outer=1.0; if(far&&edge>0.0){ outer=shadowFarAt(P,N); }
+  return mix(1.0,mix(outer,s,1.0-edge),S.sunDir.w);
 }
 fn Dggx(nh:f32,a:f32)->f32{ let a2=a*a; let d=nh*nh*(a2-1.0)+1.0; return a2/(PI*d*d+1e-6); }
 fn Vis(nl:f32,nv:f32,a:f32)->f32{ return 0.5/(nl*(nv*(1.0-a)+a)+nv*(nl*(1.0-a)+a)+1e-5); }
 fn Fs(f0:vec3f,c:f32)->vec3f{ return f0+(vec3f(1.0)-f0)*pow(1.0-c,5.0); }
+fn envBRDF(f0:vec3f,rough:f32,nv:f32)->vec3f{
+  let r=rough*vec4f(-1.0,-0.0275,-0.572,0.022)+vec4f(1.0,0.0425,1.04,-0.04);
+  let a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y; let ab=vec2f(-1.04,1.04)*a+r.zw; return f0*ab.x+ab.y; }
+/* share of the light that is ambient (sky, bounce): screen-space AO darkens only that share. Written to the alpha channel of the
+   HDR target; the sky writes 2.0 there, so later passes can tell sky from geometry without a depth buffer. */
+var<private> gAmb:vec3f; var<private> gMask:f32;
 struct Surf{ alb:vec3f, rough:f32, metal:f32, em:vec3f, n:vec3f, ao:f32, wet:f32, coat:f32, wrap:f32 };
 fn hemi(N:vec3f)->vec3f{ return mix(S.ambBot.rgb,S.ambTop.rgb,N.y*0.5+0.5); }
 fn shade(P:vec3f,V:vec3f,s:Surf,sh:f32)->vec3f{
@@ -104,13 +153,14 @@ fn shade(P:vec3f,V:vec3f,s:Surf,sh:f32)->vec3f{
   let F=Fs(f0,max(dot(H,V),0.0));
   col+=S.sunCol.rgb*sh*(dc*wrapD/PI*(vec3f(1.0)-F) + F*Dggx(max(dot(N,H),0.0),a)*Vis(nl,nv,a)*nl);
   if(s.coat>0.0){ col+=S.sunCol.rgb*sh*s.coat*Fs(vec3f(0.04),max(dot(H,V),0.0))*Dggx(max(dot(N,H),0.0),0.012)*Vis(nl,nv,0.012)*nl; }
-  // ambient: hemisphere diffuse + sky reflection
-  col+=dc*hemi(N)*s.ao;
-  let R=reflect(-V,N);
-  let Fr=f0+(max(vec3f(1.0-s.rough),f0)-f0)*pow(1.0-nv,5.0);
-  let env=skyColor(normalize(vec3f(R.x,max(R.y,-0.2),R.z)));
-  col+=env*Fr*mix(1.0,0.15,s.rough)*s.ao*mix(0.5,1.0,sh);
-  if(s.coat>0.0){ col+=env*s.coat*(0.04+0.96*pow(1.0-nv,5.0))*mix(0.6,1.0,sh); }
+  // ambient: hemisphere diffuse + sky reflection. The reflection uses the split-sum fit by Karis/Lazarov, so rough plaster or stone
+  // no longer turns into a mirror at grazing angles, and a rough surface sees a blurred sky (direction bent towards the normal).
+  var amb=dc*hemi(N)*s.ao;
+  let R=reflect(-V,N); let Rb=normalize(mix(R,N,s.rough*s.rough));
+  let env=skyColor(normalize(vec3f(Rb.x,max(Rb.y,-0.2),Rb.z)));
+  amb+=env*envBRDF(f0,s.rough,nv)*s.ao*mix(0.5,1.0,sh);
+  if(s.coat>0.0){ let envC=skyColor(normalize(vec3f(R.x,max(R.y,-0.2),R.z))); amb+=envC*s.coat*(0.04+0.96*pow(1.0-nv,5.0))*mix(0.6,1.0,sh); }
+  col+=amb; gAmb=amb;
   // point lights
   let cnt=i32(S.misc.x);
   let rightH=normalize(vec3f(-V.z,0.0,V.x)+vec3f(1e-4,0.0,0.0));
@@ -211,7 +261,12 @@ fn facade(i:VO,N:vec3f,V:vec3f,fw:f32)->Surf{
       let iroom=surf*lamp; let ifade=fade*smoothstep(0.03,0.2,rd.z);
       room=mix(room,tone*iroom,ifade);
       let shop=step(fl,0.5); // ground floor: shop windows are lit from the street and show their goods
-      let goods=mix(1.0,0.55+0.9*hash2(vec2f(floor(hp.x*3.0)+cellU*7.0,floor(hp.y*2.2))),shop*step(hp.y,1.9)*step(tz,min(tx,ty)));
+      // shop goods: shelves with rows of products of different height and colour (was a coarse block pattern); fades out with distance
+      let rowI=floor(hp.y/0.55); let sy=fract(hp.y/0.55)*0.55; let pu=hp.x/0.16+rowI*0.37; let pid=floor(pu)+rowI*17.0+cellU*7.0; let ph=hash2(vec2f(pid,rowI+seed));
+      let inProd=step(0.05,sy)*step(sy,0.16+0.3*ph)*step(0.12,fract(pu))*step(fract(pu),0.9);
+      var gcol=mix(vec3f(0.5,0.47,0.44),mix(vec3f(0.9,0.86,0.78),0.35+0.65*vec3f(ph,fract(ph*7.3),fract(ph*13.7)),0.75)*1.35,inProd);
+      gcol*=mix(1.0,0.3,step(sy,0.035));
+      let goods=mix(vec3f(1.0),gcol,shop*step(hp.y,1.9)*step(tz,min(tx,ty))*fade);
       let dayRoom=surf*goods*(S.ambTop.rgb+S.ambBot.rgb)*mix(0.07,0.5,shop)*(1.0-tt/(dep*2.2))*ifade;
       let curt=step(0.6,hash2(vec2f(cellU,fl)+3.1)); let cpos=abs(wx)>0.55-0.2*h;
       if(curt>0.5&&cpos){ room*=vec3f(0.9,0.6,0.45)*(0.8+0.2*sin(wx*40.0)); }
@@ -231,10 +286,17 @@ fn facade(i:VO,N:vec3f,V:vec3f,fw:f32)->Surf{
   return s;
 }
 
-@fragment fn fs(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ return vec4f(fsBody(i,ff).rgb,1.0); }
-@fragment fn fsCut(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ let c=fsBody(i,ff); if(c.a<0.5){ discard; } return vec4f(c.rgb,1.0); }
+@fragment fn fs(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ return vec4f(fsBody(i,ff).rgb,gMask); }
+@fragment fn fsCut(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ let c=fsBody(i,ff); if(c.a<0.5){ discard; } return vec4f(c.rgb,gMask); }
+/* soft dark patch under every car near the camera (analytic box occlusion of the sky light): cars stand on the road instead of floating,
+   at every graphics level and also at night, where there is no sun shadow. S.cars: [x, z, cos h, sin h] [half width, half length, strength, -] */
+fn carAO(p:vec2f)->f32{ var o=1.0; let n=i32(S.carN.x);
+  for(var k=0;k<n;k++){ let a=S.cars[k*2]; let b=S.cars[k*2+1]; let d=p-a.xy; if(dot(d,d)>40.0){ continue; }
+    let q=vec2f(abs(d.x*a.z-d.y*a.w),abs(d.x*a.w+d.y*a.z))-b.xy*0.85; let sd=length(max(q,vec2f(0.0)))+min(max(q.x,q.y),0.0);
+    o*=1.0-b.z*(1.0-smoothstep(-0.5,1.0,sd)); }
+  return o; }
 fn fsBody(i:VO,ff:bool)->vec4f{
-  var cutA=1.0;
+  var cutA=1.0; gAmb=vec3f(0.0);
   let fwW=length(fwidth(i.wp)); let fwL=length(fwidth(i.lp));
   var N=normalize(i.n); if(!ff){ N=-N; }
   let toC=S.camPos.xyz-i.wp; let dist=length(toC); let V=toC/dist;
@@ -342,10 +404,12 @@ fn fsBody(i:VO,ff:bool)->vec4f{
     s.alb=gcol*(0.7+0.5*f)*(0.8+0.4*f2*fade)*(0.75+0.6*blade*fade)*mow; s.rough=0.95; s.wrap=0.35;
     if(i.col.a>0.5){ let row=fract(q.x*0.5); s.alb*=mix(1.0,0.72,step(0.5,row)*fade); }
   }
-  if(direct){ let sh=shadowAt(i.wp,N); s.em+=leafEm*sh; col=shade(i.wp,V,s,sh); }
-  // atmosphere: distance + height fog tinted by sky in view direction
-  let fogD=S.skyHor.w;
-  col=applyFog(col,i.wp,V,dist,1.0);
+  if(direct&&S.carN.x>0.5&&N.y>0.6&&i.wp.y<0.7){ s.ao*=carAO(i.wp.xz); }
+  if(direct){ let sh=shadowAt(i.wp,N,i.pos.xy); s.em+=leafEm*sh; col=shade(i.wp,V,s,sh); }
+  let lw=vec3f(0.2126,0.7152,0.0722);
+  gMask=clamp(dot(gAmb,lw)/max(dot(col,lw),1e-4),0.0,1.0)*(1.0-fogAmt(i.wp,dist));
+  // atmosphere: distance + height fog tinted by sky in view direction, then lamp light scattered in the air between camera and surface
+  col=applyFog(col,i.wp,V,dist,1.0)+lampGlow(S.camPos.xyz,-V,dist);
   return vec4f(col,cutA);
 }
 @fragment fn fsGlass(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{
@@ -353,7 +417,7 @@ fn fsBody(i:VO,ff:bool)->vec4f{
   let toC=S.camPos.xyz-i.wp; let dist=length(toC); let V=toC/dist;
   let R=reflect(-V,N); let nv=max(dot(N,V),0.0); let fres=0.06+0.94*pow(1.0-nv,5.0);
   var refl=skyColor(R)*fres;
-  let L=S.sunDir.xyz; let H=normalize(L+V); refl+=S.sunCol.rgb*shadowAt(i.wp,N)*Dggx(max(dot(N,H),0.0),0.01)*0.04*max(dot(N,L),0.0);
+  let L=S.sunDir.xyz; let H=normalize(L+V); refl+=S.sunCol.rgb*shadowAt(i.wp,N,i.pos.xy)*Dggx(max(dot(N,H),0.0),0.01)*0.04*max(dot(N,L),0.0);
   let cnt=i32(S.misc.x);
   var lm=lightMask(i.wp);
   while(lm!=0u){ let k=countTrailingZeros(lm); lm&=lm-1u; let lc=S.lightCol[k]; var Lp=S.lightPos[k].xyz-i.wp; let d=length(Lp); if(d>lc.w){ continue; } Lp/=d;
@@ -424,7 +488,8 @@ fn ridgeH(az:vec2f,k:f32,o:vec2f,base:f32,amp:f32,fine:f32)->f32{ return base+am
       nearC+=vec3f(1.0,0.62,0.3)*step(0.992,lh)*smoothstep(0.0,0.004,h2-d.y)*night*0.6; }
     c=mix(c,nearC,1.0-smoothstep(h2-aa,h2+aa,d.y));
   }
-  return vec4f(c,1.0);
+  c+=lampGlow(S.camPos.xyz,d,500.0);
+  return vec4f(c,2.0); // alpha 2 marks sky for the post passes
 }`;
 
 const WGSL_POST=/* wgsl */`
@@ -457,7 +522,13 @@ struct VO{ @builtin(position) pos:vec4f, @location(0) uv:vec2f };
 @group(0) @binding(0) var hdr:texture_2d<f32>;
 @group(0) @binding(1) var blm:texture_2d<f32>;
 @group(0) @binding(2) var smp:sampler;
-@group(0) @binding(3) var<uniform> C:array<vec4f,4>; // [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette] [fxaa on,-,-,-]
+/* [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette] [fxaa on, AO, sun rays, auto exposure]
+   [shadow tint rgb, contrast] [highlight tint rgb, sharpen] [exposure target, min, max, depth of field] [-] */
+@group(0) @binding(3) var<uniform> C:array<vec4f,8>;
+@group(0) @binding(4) var aoT:texture_2d<f32>;
+@group(0) @binding(5) var rayT:texture_2d<f32>;
+@group(0) @binding(6) var lumT:texture_2d<f32>;
+@group(0) @binding(7) var dofT:texture_2d<f32>;
 fn aces(x:vec3f)->vec3f{
   let m1=mat3x3f(vec3f(0.59719,0.07600,0.02840),vec3f(0.35458,0.90834,0.13383),vec3f(0.04823,0.01566,0.83777));
   let m2=mat3x3f(vec3f(1.60475,-0.10208,-0.00327),vec3f(-0.53108,1.10813,-0.07276),vec3f(-0.07367,-0.00605,1.07602));
@@ -479,12 +550,37 @@ fn fxaa(uv:vec2f,cM:vec3f)->vec3f{
   let lB=lum(b); if(lB<lMin||lB>lMax){ return a; } return b; }
 @fragment fn fs(i:VO)->@location(0) vec4f{
   let uv=i.uv; let cc=uv-0.5; let r2=dot(cc,cc); let ca=C[1].w*r2;
-  var h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,textureSampleLevel(hdr,smp,uv,0.0).g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  let c0=textureSampleLevel(hdr,smp,uv,0.0);
+  var h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,c0.g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  let sky=clamp(c0.a-1.0,0.0,1.0);
   if(C[3].x>0.5){ h=fxaa(uv,h); }
+  if(C[5].w>0.0){ // contrast-adaptive sharpening: pushes the pixel away from its cross neighbours, never past their range (no halos)
+    let px=1.0/vec2f(textureDimensions(hdr));
+    let n=textureSampleLevel(hdr,smp,uv+vec2f(0.0,-px.y),0.0).rgb; let so=textureSampleLevel(hdr,smp,uv+vec2f(0.0,px.y),0.0).rgb;
+    let w=textureSampleLevel(hdr,smp,uv+vec2f(-px.x,0.0),0.0).rgb; let e=textureSampleLevel(hdr,smp,uv+vec2f(px.x,0.0),0.0).rgb;
+    let mn=min(h,min(min(n,so),min(w,e))); let mx=max(h,max(max(n,so),max(w,e)));
+    let amt=C[5].w*clamp(1.0-(max(mx.g,1e-3)-mn.g)/max(mx.g,1e-3),0.0,1.0); // less on hard edges, more on soft detail
+    h=clamp(h+(h-(n+so+w+e)*0.25)*amt*2.0,mn,mx); }
+  if(C[6].w>0.0){ let d=textureSampleLevel(dofT,smp,uv,0.0); h=mix(h,d.rgb,clamp(d.a*C[6].w,0.0,1.0)); }
+  if(C[3].y>0.0){ let ao=textureSampleLevel(aoT,smp,uv,0.0).r; let m=select(clamp(c0.a,0.0,1.0),0.0,c0.a>1.01); h*=1.0-m*(1.0-ao)*C[3].y; }
+  if(C[3].z>0.0){ h+=textureSampleLevel(rayT,smp,uv,0.0).rgb*C[3].z; }
+  if(C[7].x>0.5){ // test views for tuning (window.__fxDebug): 1 AO, 2 sun rays, 3 AO mask
+    if(C[7].x<1.5){ return vec4f(vec3f(textureSampleLevel(aoT,smp,uv,0.0).r),1.0); }
+    if(C[7].x<2.5){ return vec4f(sqrt(textureSampleLevel(rayT,smp,uv,0.0).rgb),1.0); }
+    return vec4f(vec3f(select(clamp(c0.a,0.0,1.0),0.0,c0.a>1.01)),1.0); }
+  var ex=C[0].x;
+  if(C[3].w>0.0){ // eye adaptation around the exposure each time of day is designed with: only a part of the way, within limits
+    let avg=exp(textureLoad(lumT,vec2i(0),0).r)*ex*dot(C[2].rgb,vec3f(0.3333));
+    ex*=mix(1.0,clamp(pow(C[6].x/max(avg,1e-4),0.35),C[6].y,C[6].z),C[3].w); }
   let b=textureSampleLevel(blm,smp,uv,0.0).rgb;
-  var col=(h+b*C[0].y)*C[0].x*C[2].rgb;
+  var col=(h+b*C[0].y)*ex*C[2].rgb;
   col+=vec3f(1.0,0.12,0.05)*C[0].z*(0.3+r2*3.0);
+  if(C[4].w>0.0){ // contrast around middle grey, on brightness only (keeps the hue)
+    let l0=max(dot(col,vec3f(0.2126,0.7152,0.0722)),1e-5); col*=pow(l0/0.18,C[4].w)*(1.0-sky*0.6)+sky*0.6; }
   col=aces(col);
+  { // split toning: a cooler or warmer cast in shadows and highlights; fades out towards black and on the sky
+    let l=dot(col,vec3f(0.2126,0.7152,0.0722)); let tnt=mix(C[4].rgb,C[5].rgb,smoothstep(0.08,0.75,l));
+    col*=mix(vec3f(1.0),tnt,smoothstep(0.0,0.06,l)*(1.0-sky*0.7)); }
   let l=dot(col,vec3f(0.2126,0.7152,0.0722)); col=mix(vec3f(l),col,C[1].y);
   col*=1.0-C[2].w*smoothstep(0.12,0.8,r2*1.7);
   col=pow(max(col,vec3f(0.0)),vec3f(1.0/2.2));
@@ -492,3 +588,75 @@ fn fxaa(uv:vec2f,cM:vec3f)->vec3f{
   col+=gn*C[1].z; col*=1.0-C[0].w;
   return vec4f(col,1.0);
 }`;
+
+/* ===== Modern screen effects (graphics setting "Lichteffekte", fxLevel 0..3) =====
+   All passes share one small uniform block F and run after the scene, before bloom and the composite:
+   F[0] [tan x, tan y, AO radius m, AO strength]  F[1] [sun u, sun v, rays on, rays reach]  F[2] [focus m, focus range m, blur px, -]
+   F[3] [half w, half h, AO taps, -]  F[4] [sun colour rgb, -] */
+const FX_HEAD=`struct VO{ @builtin(position) pos:vec4f, @location(0) uv:vec2f };
+@vertex fn vs(@builtin(vertex_index) vi:u32)->VO{ var p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3)); var o:VO; o.pos=vec4f(p[vi],0.0,1.0); o.uv=vec2f(p[vi].x*0.5+0.5,0.5-p[vi].y*0.5); return o; }
+@group(0) @binding(0) var<uniform> F:array<vec4f,5>;
+fn ign(p:vec2f)->f32{ return fract(52.9829189*fract(dot(p,vec2f(0.06711056,0.00583715)))); }
+fn vogel(k:i32,n:f32,a:f32)->vec2f{ let r=sqrt((f32(k)+0.5)/n); let th=f32(k)*2.39996323+a; return vec2f(cos(th),sin(th))*r; }
+`;
+/* depth (MSAA or not) -> half-size linear view depth in metres, always the same corner of each 2x2 block (mixing nearest and farthest
+   would make flat ground look bumpy to the AO). perspective() near 0.3 far 2200: L = n f / (f - d (f - n)); the sky stays 2200. */
+const WGSL_FX_LIN=ms=>FX_HEAD+`@group(0) @binding(1) var dep:${ms?'texture_depth_multisampled_2d':'texture_depth_2d'};
+fn LD(c:vec2i,m:vec2i)->f32{ return textureLoad(dep,min(c,m),0); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let p=vec2i(i.pos.xy); let q=p*2; let m=vec2i(textureDimensions(dep))-1;
+  let z=LD(q,m);
+  return vec4f(660.0/(2200.0-2199.7*z),0.0,0.0,1.0); }`;
+/* ambient occlusion (scalable ambient obscurance after McGuire): view position rebuilt from linear depth, normal from the flatter
+   neighbour pair, a spiral of taps turned per pixel, range-checked so distant walls do not shade the foreground */
+const WGSL_FX_AO=FX_HEAD+`@group(0) @binding(1) var lin:texture_2d<f32>;
+fn VP(p:vec2i,sz:vec2f)->vec3f{ let c=clamp(p,vec2i(0),vec2i(sz)-1); let L=textureLoad(lin,c,0).r; let uv=(vec2f(c)+0.5)/sz;
+  return vec3f((uv.x*2.0-1.0)*F[0].x*L,(1.0-uv.y*2.0)*F[0].y*L,-L); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let sz=vec2f(textureDimensions(lin)); let p=vec2i(i.pos.xy); let P=VP(p,sz); let L=-P.z;
+  if(L>900.0){ return vec4f(1.0); }
+  let r=VP(p+vec2i(1,0),sz)-P; let l=P-VP(p-vec2i(1,0),sz); let u=VP(p+vec2i(0,1),sz)-P; let d=P-VP(p-vec2i(0,1),sz);
+  let dx=select(r,l,abs(l.z)<abs(r.z)); let dy=select(u,d,abs(d.z)<abs(u.z));
+  var N=normalize(cross(dy,dx)); if(dot(N,-P)<0.0){ N=-N; }
+  let rad=F[0].z; let rpx=min(rad/(2.0*F[0].y*L)*sz.y,48.0); if(rpx<1.0){ return vec4f(1.0); }
+  let n=i32(F[3].z); let ang=ign(i.pos.xy)*6.2831853; var acc=0.0;
+  for(var k=0;k<n;k++){ let o=vogel(k,f32(n),ang)*rpx; let Q=VP(p+vec2i(round(o)),sz); let v=Q-P; let vv=dot(v,v);
+    acc+=max(dot(v,N)-0.012*L,0.0)/(vv+0.02)*clamp(1.0-vv/(rad*rad*4.0),0.0,1.0); }
+  let ao=clamp(1.0-F[0].w*2.0*acc/f32(n),0.0,1.0);
+  return vec4f(ao*ao,0.0,0.0,1.0); }`;
+/* 4x4 blur of the AO that does not cross depth edges */
+const WGSL_FX_BLUR=FX_HEAD+`@group(0) @binding(1) var lin:texture_2d<f32>; @group(0) @binding(2) var aoR:texture_2d<f32>;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let p=vec2i(i.pos.xy); let m=vec2i(textureDimensions(lin))-1; let L=textureLoad(lin,p,0).r; var s=0.0; var w=0.0;
+  for(var y=-2;y<2;y++){ for(var x=-2;x<2;x++){ let q=clamp(p+vec2i(x,y),vec2i(0),m); let Lq=textureLoad(lin,q,0).r;
+    let wq=max(0.0,1.0-abs(Lq-L)/(0.04*L+0.15)); s+=textureLoad(aoR,q,0).r*wq; w+=wq; } }
+  return vec4f(select(1.0,s/w,w>0.0),0.0,0.0,1.0); }`;
+/* sun shafts: from each pixel towards the sun, sum the bright sky that is not hidden by buildings, trees or clouds.
+   The sky is told apart by the alpha the sky shader writes (2.0), so this needs no depth buffer. */
+const WGSL_FX_RAYS=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let uv=i.uv; let sun=F[1].xy; let asp=vec2f(F[3].x/F[3].y,1.0); let n=i32(F[1].z); let stp=(sun-uv)/f32(n)*F[1].w;
+  var co=uv+stp*ign(i.pos.xy); var acc=vec3f(0.0); var wt=1.0;
+  for(var k=0;k<n;k++){ let c=textureSampleLevel(hdr,smp,co,0.0); let sk=clamp(c.a-1.0,0.0,1.0);
+    let rd=length((co-sun)*asp); let src=sk*min(c.rgb,vec3f(6.0))*(0.25+exp(-rd*rd*18.0)*3.0);
+    acc+=src*wt; wt*=0.965; co+=stp; }
+  return vec4f(acc/f32(n)*F[4].rgb,1.0); }`;
+/* eye adaptation: log-average brightness of a 16x9 grid (each tap a 2x2 average), weighted to the centre, sky half weight.
+   Written into a 1x1 target that blends towards the new value over time (blend constant = 1 - exp(-dt / tau)). */
+const WGSL_FX_ADAPT=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let px=1.0/vec2f(textureDimensions(hdr)); var s=0.0; var w=0.0;
+  for(var y=0;y<9;y++){ for(var x=0;x<16;x++){ let uv=vec2f((f32(x)+0.5)/16.0,(f32(y)+0.5)/9.0); let c=textureSampleLevel(hdr,smp,uv+px*0.5,0.0);
+    let l=dot(c.rgb,vec3f(0.2126,0.7152,0.0722)); let d=length(uv-0.5); let wq=(1.3-d)*select(1.0,0.5,c.a>1.5); s+=log(max(l,1e-4))*wq; w+=wq; } }
+  return vec4f(s/w,0.0,0.0,1.0); }`;
+/* depth of field for film moments (conversations, quiet viewpoints, finale): half size, 16 taps on a disk the size of the blur
+   circle; taps that are sharper than the centre count less, so a sharp face does not bleed into the blurred background */
+const WGSL_FX_DOF=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler; @group(0) @binding(3) var lin:texture_2d<f32>;
+fn coc(L:f32)->f32{ return clamp((abs(L-F[2].x)-F[2].y*0.25)/F[2].y,0.0,1.0); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let sz=vec2f(textureDimensions(lin)); let p=vec2i(i.pos.xy); let c0=coc(textureLoad(lin,p,0).r);
+  let base=textureSampleLevel(hdr,smp,i.uv,0.0).rgb; if(c0<0.02){ return vec4f(base,0.0); }
+  let rpx=c0*F[2].z; let ang=ign(i.pos.xy)*6.2831853; var s=base; var w=1.0;
+  for(var k=0;k<16;k++){ let o=vogel(k,16.0,ang)*rpx; let q=clamp(p+vec2i(round(o)),vec2i(0),vec2i(sz)-1); let cq=coc(textureLoad(lin,q,0).r);
+    let wq=clamp(cq*2.0,0.15,1.0); s+=textureSampleLevel(hdr,smp,(i.pos.xy+o)/sz,0.0).rgb*wq; w+=wq; }
+  return vec4f(s/w,smoothstep(0.0,0.3,c0)); }`;

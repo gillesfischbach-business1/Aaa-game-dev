@@ -277,3 +277,16 @@ html,body{-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adj
   #bark{bottom:calc(env(safe-area-inset-bottom,0px) + 70px);max-width:min(520px,56vw)}
   .overlay .card{max-height:calc(100dvh - 24px);overflow:auto}
 }
+
+/* ---------- Fotomodus ---------- */
+body.photo-mode #hud,body.photo-mode #touch,body.photo-mode #bark,body.photo-mode #dash,body.photo-mode #obj{display:none!important}
+#photoUI{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;gap:6px;align-items:center;
+  background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:10px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 20px)}
+#photoUI[hidden]{display:none}
+#photoUI .ph-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#photoUI .ph-title{font-family:'Instrument Serif',serif;font-style:italic;font-size:22px;color:var(--gold)}
+#photoUI .ph-hour{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)} #photoUI .ph-hour b{color:var(--ink);min-width:44px}
+#photoUI .ph-help{font-size:12px;color:var(--muted);text-align:center}
+#photoUI.flash::after{content:'';position:fixed;inset:-100vh -100vw;background:#fff;opacity:.55;pointer-events:none;animation:phf .35s ease-out forwards}
+@keyframes phf{to{opacity:0}}
+@media (pointer:coarse){ #photoUI .ph-help{display:none} }

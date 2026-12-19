@@ -31,7 +31,7 @@ function rotBoxCol(b){ const hu=b.su/2, hv=b.sv/2, C=[[-hu,-hv],[hu,-hv],[hu,hv]
   let z0=1e9,z1=-1e9; for(const c of C){ z0=Math.min(z0,c[1]); z1=Math.max(z1,c[1]); } const step=2.2;
   for(let z=z0;z<z1;z+=step){ const za=z, zb=Math.min(z1,z+step); let x0=1e9,x1=-1e9;
     for(let i=0;i<4;i++){ const a=C[i], c=C[(i+1)%4]; for(const zz of [za,zb]){ if((a[1]-zz)*(c[1]-zz)<=0&&a[1]!==c[1]){ const t=(zz-a[1])/(c[1]-a[1]); const x=a[0]+(c[0]-a[0])*t; x0=Math.min(x0,x); x1=Math.max(x1,x); } } if(a[1]>=za&&a[1]<=zb){ x0=Math.min(x0,a[0]); x1=Math.max(x1,a[0]); } }
-    if(x1>x0) addCol(x0+.15,za,x1-.15,zb); } }
+    if(x1>x0) addCol(x0+.15,za,x1-.15,zb,'bld'); } } /* tagged: the chase camera also keeps out of these thin strips */
 function genAltstadt(env){ const D=typeof OSM_ALTSTADT!=='undefined'?OSM_ALTSTADT:null; if(!D) return;
   const cx=(AZ.x0+AZ.x1)/2, cz=(AZ.z0+AZ.z1)/2;
   S('box',cx,0,cz,AZ.x1-AZ.x0,.1,AZ.z1-AZ.z0,MAT.PAVER+.5,[.46,.43,.39]); mapItems.push({kind:'plaza2',x0:AZ.x0,z0:AZ.z0,x1:AZ.x1,z1:AZ.z1});

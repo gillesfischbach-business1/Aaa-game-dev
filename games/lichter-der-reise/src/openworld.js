@@ -187,7 +187,7 @@ function cathedral(x,z){ const w=20,d=36; S('box',x,9,z,w,18,d,MAT.FACADE+.6,[.7
 function bar(x,z){ // "Le Pont Violet", the purple and blue lit house from the comic
   S('box',x,7,z,14,14,12,MAT.FACADE+.6,[.6,.55,.6],1); S('gable',x,14,z,14.3,5,12.3,MAT.STONE,[.12,.12,.14],0,Math.PI/2); addCol(x-7,z-6,x+7,z+6);
   S('quad',x,4.2,z+6.08,6,1.5,1,MAT.DECAL,[1,1,1],3,0,0,0,SLOT.BAR);
-  for(const [dx,c] of [[-4,[.7,.15,1]],[4,[.25,.35,1]]]){ const o=S('box',x+dx,.3,z+7.5,.3,.3,.3,MAT.EMI,c,3); lightAt(o,x+dx,1,z+8,c,320,20); }
+  for(const [dx,c] of [[-4,[.7,.15,1]],[4,[.25,.35,1]]]){ const o=S('box',x+dx,.3,z+7.5,.3,.3,.3,MAT.EMI,c,3); lightAt(o,x+dx,1,z+8,c,120,13); } /* bright enough for the pavement and the door, without turning the whole house lilac */
   for(const dx of [-3,0,3]){ S('cylY',x+dx,.5,z+9,.5,1,.5,MAT.STD+.4,[.1,.1,.1],.8); } }
 function belvalPlaza(x0,z0,x1,z1){ const x=(x0+x1)/2, z=(z0+z1)/2;
   S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.45,.42,.38]); mapRect('block',x0,z0,x1,z1);
