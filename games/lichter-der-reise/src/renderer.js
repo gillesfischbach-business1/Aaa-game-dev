@@ -67,20 +67,21 @@ async function initGPU(canvas){
   for(let i=0;i<MESHES.length;i++) { const cap=i===MESHIDX.box?28000:8000; lists.push({cap,op:new Float32Array(cap*16),nop:0,gl:new Float32Array(400*16),ngl:0,nsh:0,rad:meshRad(MESHES[i].m)}); }
   R.lin=device.createSampler({magFilter:'linear',minFilter:'linear',addressModeU:'clamp-to-edge',addressModeV:'clamp-to-edge'});
   R.cmp=device.createSampler({compare:'less',magFilter:'linear',minFilter:'linear'});
-  R.sceneBuf=device.createBuffer({size:596*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.sceneBuf=device.createBuffer({size:808*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.instBuf=device.createBuffer({size:MAXI*64,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
-  R.compBuf=device.createBuffer({size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.compBuf=device.createBuffer({size:128,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.shadowFar=device.createTexture({size:[1,1],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); /* 1x1 until fx level 2 asks for the far map */
   R.shadowSize=2048; R.shadow=device.createTexture({size:[R.shadowSize,R.shadowSize],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   // atlas
   R.atlas=device.createTexture({size:[ATLAS_W,ATLAS_H],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
   let px=null; try{ px=buildAtlas(); }catch(e){ console.warn('atlas',e); }
   if(px) device.queue.writeTexture({texture:R.atlas},px,{bytesPerRow:ATLAS_W*4},[ATLAS_W,ATLAS_H]);
   else device.queue.writeTexture({texture:R.atlas},new Uint8Array(ATLAS_W*ATLAS_H*4).fill(255),{bytesPerRow:ATLAS_W*4},[ATLAS_W,ATLAS_H]);
-  const mods={scene:WGSL_SCENE,sky:WGSL_SKY,post:WGSL_POST,comp:WGSL_COMP}, M={};
+  const mods={scene:WGSL_SCENE,sky:WGSL_SKY,post:WGSL_POST,comp:WGSL_COMP,lin1:WGSL_FX_LIN(false),lin4:WGSL_FX_LIN(true),ao:WGSL_FX_AO,blur:WGSL_FX_BLUR,rays:WGSL_FX_RAYS,adapt:WGSL_FX_ADAPT,dof:WGSL_FX_DOF}, M={};
   for(const k in mods){ M[k]=device.createShaderModule({code:mods[k]}); if(M[k].getCompilationInfo){ const info=await M[k].getCompilationInfo(); for(const msg of info.messages) if(msg.type==='error') throw new Error('WGSL '+k+': '+msg.message+' @'+msg.lineNum+':'+msg.linePos); } }
   const VS=GPUShaderStage.VERTEX, FS=GPUShaderStage.FRAGMENT;
   const bgl=device.createBindGroupLayout({entries:[{binding:0,visibility:VS|FS,buffer:{type:'uniform'}},{binding:1,visibility:VS,buffer:{type:'read-only-storage'}},
-    {binding:2,visibility:FS,texture:{sampleType:'depth'}},{binding:3,visibility:FS,sampler:{type:'comparison'}},{binding:4,visibility:FS,texture:{sampleType:'float'}},{binding:5,visibility:FS,sampler:{type:'filtering'}}]});
+    {binding:2,visibility:FS,texture:{sampleType:'depth'}},{binding:3,visibility:FS,sampler:{type:'comparison'}},{binding:4,visibility:FS,texture:{sampleType:'float'}},{binding:5,visibility:FS,sampler:{type:'filtering'}},{binding:6,visibility:FS,texture:{sampleType:'depth'}}]});
   const bglS=device.createBindGroupLayout({entries:[{binding:0,visibility:VS|FS,buffer:{type:'uniform'}},{binding:1,visibility:VS,buffer:{type:'read-only-storage'}}]});
   const vbuf=[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'},{shaderLocation:2,offset:24,format:'float32x2'}]}];
   const HDR='rgba16float';
@@ -89,10 +90,12 @@ async function initGPU(canvas){
   for(const MS of [1,4]){
   R.pScene=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fs',targets:[{format:HDR}]},
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'},multisample:{count:MS}});
-  R.pGlass=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsGlass',targets:[{format:HDR,blend:{color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}}}]},
+  R.pGlass=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsGlass',targets:[{format:HDR,blend:{color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one-minus-src-alpha'}}}]}, /* alpha: glass lowers the AO mask / sky mark behind it */
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less'},multisample:{count:MS}});
   R.pShadow=device.createRenderPipeline({layout:device.createPipelineLayout({bindGroupLayouts:[bglS]}),vertex:{module:M.scene,entryPoint:'vsShadow',buffers:[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'less',depthBias:3,depthBiasSlopeScale:2.0,depthBiasClamp:0.01}});
+  R.pShadow2=device.createRenderPipeline({layout:device.createPipelineLayout({bindGroupLayouts:[bglS]}),vertex:{module:M.scene,entryPoint:'vsShadow2',buffers:[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
+    primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'less',depthBias:4,depthBiasSlopeScale:3.0,depthBiasClamp:0.02}}); /* far map: coarser texels, more bias */
   R.pSky=device.createRenderPipeline({layout:'auto',vertex:{module:M.sky,entryPoint:'vs'},fragment:{module:M.sky,entryPoint:'fs',targets:[{format:HDR}]},primitive:{topology:'triangle-list'},
     depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},multisample:{count:MS}});
   const pCut=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsCut',targets:[{format:HDR}]},
@@ -101,20 +104,28 @@ async function initGPU(canvas){
   R.pDown=device.createRenderPipeline({layout:'auto',vertex:{module:M.post,entryPoint:'vs'},fragment:{module:M.post,entryPoint:'down',targets:[{format:R.bloomFmt}]},primitive:{topology:'triangle-list'}});
   R.pUp=device.createRenderPipeline({layout:'auto',vertex:{module:M.post,entryPoint:'vs'},fragment:{module:M.post,entryPoint:'up',targets:[{format:R.bloomFmt,blend:{color:{srcFactor:'one',dstFactor:'one'},alpha:{srcFactor:'one',dstFactor:'one'}}}]},primitive:{topology:'triangle-list'}});
   R.pComp=device.createRenderPipeline({layout:'auto',vertex:{module:M.comp,entryPoint:'vs'},fragment:{module:M.comp,entryPoint:'fs',targets:[{format:R.fmt}]},primitive:{topology:'triangle-list'}});
+  /* modern screen effects (see WGSL_FX_* in shaders.js): built once here, their targets and bind groups in resizeTargets */
+  const fxP=(mod,fmt,blend)=>device.createRenderPipeline({layout:'auto',vertex:{module:M[mod],entryPoint:'vs'},fragment:{module:M[mod],entryPoint:'fs',targets:[blend?{format:fmt,blend}:{format:fmt}]},primitive:{topology:'triangle-list'}});
+  const keep={srcFactor:'constant',dstFactor:'one-minus-constant'};
+  R.fxP={lin1:fxP('lin1','r32float'),lin4:fxP('lin4','r32float'),ao:fxP('ao','r8unorm'),blur:fxP('blur','r8unorm'),rays:fxP('rays','rgba16float'),dof:fxP('dof','rgba16float'),adapt:fxP('adapt','rgba16float',{color:keep,alpha:keep})};
+  R.fxBuf=device.createBuffer({size:80,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.lumTex=device.createTexture({size:[1,1],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC}); R.lumView=R.lumTex.createView(); R.aeReset=true; R.fx=1;
   const err=await device.popErrorScope(); if(err) throw new Error('Pipeline: '+err.message);
-  R.makeSceneBG=()=>{ R.bgScene=device.createBindGroup({layout:bgl,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}},{binding:2,resource:R.shadow.createView()},{binding:3,resource:R.cmp},{binding:4,resource:R.atlas.createView()},{binding:5,resource:R.lin}]}); }; R.makeSceneBG(); R.ms=4;
+  R.makeSceneBG=()=>{ R.bgScene=device.createBindGroup({layout:bgl,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}},{binding:2,resource:R.shadow.createView()},{binding:3,resource:R.cmp},{binding:4,resource:R.atlas.createView()},{binding:5,resource:R.lin},{binding:6,resource:R.shadowFar.createView()}]}); }; R.makeSceneBG(); R.ms=4;
   R.bgShadow=device.createBindGroup({layout:bglS,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}}]});
   R.canvas=canvas; R.ok=true;
 }
 const TEX={};
 function setShadowSize(n){ if(!R.device||!n||n===R.shadowSize) return; R.shadow.destroy(); R.shadowSize=n; R.shadow=R.device.createTexture({size:[n,n],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); R.makeSceneBG(); }
+function setFarShadow(on){ if(!R.device) return; const n=on?2048:1; if(R.shadowFar.width===n) return; R.shadowFar.destroy();
+  R.shadowFar=R.device.createTexture({size:[n,n],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); R.farValid=false; R.makeSceneBG(); }
 function setMSAA(on){ const ms=on?4:1; if(ms!==R.ms){ R.ms=ms; R.needResize=true; } }
 function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.clientHeight)&&TEX.hdr) { R.needResize=false; return; } // hidden or mid-rotation: keep the last size instead of collapsing to 1x1
   const lim=d.limits.maxTextureDimension2D; R.W=Math.max(1,Math.min(lim,Math.floor(c.clientWidth*R.scale))); R.H=Math.max(1,Math.min(lim,Math.floor(c.clientHeight*R.scale)));
   c.width=R.W; c.height=R.H;
   for(const k in TEX){ const t=TEX[k]; (Array.isArray(t)?t:[t]).forEach(x=>x.destroy()); delete TEX[k]; }
   if(R.ms>1) TEX.msaa=d.createTexture({size:[R.W,R.H],format:'rgba16float',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT});
-  TEX.depth=d.createTexture({size:[R.W,R.H],format:'depth24plus',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT});
+  TEX.depth=d.createTexture({size:[R.W,R.H],format:'depth24plus',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   TEX.hdr=d.createTexture({size:[R.W,R.H],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   TEX.mips=[]; let w=R.W,h=R.H; for(let i=0;i<6;i++){ w=Math.max(1,w>>1); h=Math.max(1,h>>1); TEX.mips.push(d.createTexture({size:[w,h],format:R.bloomFmt,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})); }
   (R.postBufs||[]).forEach(b=>b.destroy()); R.postBufs=[]; R.down=[]; R.up=[];
@@ -122,13 +133,23 @@ function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.c
     return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:src.createView()},{binding:1,resource:R.lin},{binding:2,resource:{buffer:ub}}]}); };
   let src=TEX.hdr; for(let i=0;i<TEX.mips.length;i++){ R.down.push(mk(R.pDown,src,[1/src.width,1/src.height,1.4,i===0?1:0])); src=TEX.mips[i]; }
   for(let i=TEX.mips.length-1;i>0;i--){ const s=TEX.mips[i]; R.up.push({bg:mk(R.pUp,s,[1/s.width,1/s.height,1.0,1.0]),dst:TEX.mips[i-1]}); }
-  R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:TEX.hdr.createView()},{binding:1,resource:TEX.mips[0].createView()},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}}]});
+  { const RT=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING, hw=Math.max(1,Math.ceil(R.W/2)), hh=Math.max(1,Math.ceil(R.H/2)), qw=Math.max(1,Math.ceil(R.W/4)), qh=Math.max(1,Math.ceil(R.H/4));
+    const mk2=(w,h,f)=>d.createTexture({size:[w,h],format:f,usage:RT});
+    TEX.lin=mk2(hw,hh,'r32float'); TEX.aoR=mk2(hw,hh,'r8unorm'); TEX.ao=mk2(hw,hh,'r8unorm'); TEX.rays=d.createTexture({size:[qw,qh],format:'rgba16float',usage:RT|GPUTextureUsage.COPY_SRC}); TEX.dof=mk2(hw,hh,'rgba16float');
+    const V=R.view={}; for(const k of ['hdr','lin','aoR','ao','rays','dof']) V[k]=TEX[k].createView(); V.depth=TEX.depth.createView(); V.mip0=TEX.mips[0].createView();
+    const F={binding:0,resource:{buffer:R.fxBuf}}, bg=(p,e)=>d.createBindGroup({layout:p.getBindGroupLayout(0),entries:e});
+    R.bgFx={lin:bg(R.fxP['lin'+(R.ms>1?4:1)],[{binding:1,resource:V.depth}]), ao:bg(R.fxP.ao,[F,{binding:1,resource:V.lin}]), blur:bg(R.fxP.blur,[{binding:1,resource:V.lin},{binding:2,resource:V.aoR}]),
+      rays:bg(R.fxP.rays,[F,{binding:1,resource:V.hdr},{binding:2,resource:R.lin}]), adapt:bg(R.fxP.adapt,[{binding:1,resource:V.hdr},{binding:2,resource:R.lin}]),
+      dof:bg(R.fxP.dof,[F,{binding:1,resource:V.hdr},{binding:2,resource:R.lin},{binding:3,resource:V.lin}])}; }
+  R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:R.view.hdr},{binding:1,resource:R.view.mip0},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}},
+    {binding:4,resource:R.view.ao},{binding:5,resource:R.view.rays},{binding:6,resource:R.lumView},{binding:7,resource:R.view.dof}]});
   R.needResize=false; }
 
-const sceneF=new Float32Array(596), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(16);
+const sceneF=new Float32Array(808), LV2=new Float32Array(16), LP2=new Float32Array(16), LVP2=new Float32Array(16), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(32), fxF=new Float32Array(20);
 const instAll=new Float32Array(MAXI*16);
 /* cam: {pos,tgt,fov}; env: current environment; post: {exposure,bloom,flash,fade,sat,tint,vignette} */
 function renderFrame(cam,env,time,post,shadowCenter,snapCb){
+  if(typeof photoPost==='function') post=photoPost(post);
   const d=R.device; const c=R.canvas;
   if(R.needResize||Math.abs(c.width-Math.min(d.limits.maxTextureDimension2D,Math.max(1,Math.floor(c.clientWidth*R.scale))))>1) resizeTargets();
   const aspect=R.W/R.H; const fovy=(aspect<1?Math.min(cam.fov*1.35,95):cam.fov)*Math.PI/180;
@@ -149,7 +170,18 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let i=0;i<nL;i++){ const l=lc[i], a0=clamp(Math.floor((l[0]-l[6]-gx0)/24),0,15), a1=clamp(Math.floor((l[0]+l[6]-gx0)/24),0,15), b0=clamp(Math.floor((l[2]-l[6]-gz0)/24),0,15), b1=clamp(Math.floor((l[2]+l[6]-gz0)/24),0,15);
     for(let b=b0;b<=b1;b++) for(let a=a0;a<=a1;a++) sceneU[336+b*16+a]|=1<<i; }
   sceneF.set([nL,time,1/R.shadowSize,gz0],76); sceneF[47]=gx0;
-  sceneF.set([typeof detailLevel==='function'?detailLevel():1,env.stars||0,0,0],592);
+  const lvl=R.fx|0; setFarShadow(lvl>=2&&R.shadowSize>0&&typeof SET!=='undefined'&&SET.gfx.shadows>0);
+  /* far shadow map: ahead of the camera, 420 m wide, snapped to its texels; redrawn every frame on Ultra, every second frame on Hoch */
+  const farOn=R.shadowFar.width>1&&env.shadow>.01; R.farTick=(R.farTick|0)+1; const farDraw=farOn&&(lvl>2||!R.farValid||(R.farTick&1)===0);
+  if(farDraw){ const fl=Math.hypot(basis[6],basis[8])||1, ex2=210, fc=[cam.pos[0]+basis[6]/fl*170,0,cam.pos[2]+basis[8]/fl*170];
+    lookAt(LV2,[fc[0]+sd[0]*450,fc[1]+sd[1]*450,fc[2]+sd[2]*450],fc,Math.abs(sd[1])>.95?[0,0,1]:[0,1,0]);
+    const tx2=ex2*2/R.shadowFar.width, cv2=xform(LV2,fc[0],fc[1],fc[2]), nx2=Math.round(cv2[0]/tx2)*tx2-cv2[0], ny2=Math.round(cv2[1]/tx2)*tx2-cv2[1];
+    ortho(LP2,-ex2-nx2,ex2-nx2,-ex2-ny2,ex2-ny2,10,1000); mul(LVP2,LP2,LV2); R.farValid=true; }
+  if(!farOn) R.farValid=false;
+  sceneF.set(LVP2,596);
+  { const C=typeof contactCars!=='undefined'?contactCars:[], n=Math.min(24,C.length); sceneF.fill(0,612,808); sceneF[612]=n;
+    for(let i=0;i<n;i++){ const c=C[i], o=616+i*8; sceneF[o]=c[0]; sceneF[o+1]=c[1]; sceneF[o+2]=Math.cos(c[2]); sceneF[o+3]=Math.sin(c[2]); sceneF[o+4]=c[3]; sceneF[o+5]=c[4]; sceneF[o+6]=c[5]; } }
+  sceneF.set([typeof detailLevel==='function'?detailLevel():1,env.stars||0,lvl<2?1:lvl,farOn&&R.farValid?1:0],592);
   d.queue.writeBuffer(R.sceneBuf,0,sceneF);
   // pack instances
   let off=0; const opF=[], glF=[];
@@ -157,23 +189,46 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let m=0;m<lists.length;m++){ const L=lists[m]; glF.push(off); if(L.ngl&&off+L.ngl<=MAXI){ instAll.set(L.gl.subarray(0,L.ngl*16),off*16); off+=L.ngl; } }
   const ctF=[]; for(let m=0;m<lists.length;m++){ const L=lists[m]; ctF.push(off); if(L.nct&&off+L.nct<=MAXI){ instAll.set(L.ct.subarray(0,L.nct*16),off*16); off+=L.nct; } else L.nct=0; }
   if(off) d.queue.writeBuffer(R.instBuf,0,instAll,0,off*16);
-  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette, (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0,0,0,0]);
+  /* ---- modern effects for this frame (fx level 0 Aus .. 3 Ultra) ---- */
+  const now=performance.now(), fdt=Math.min(.5,Math.max(0,(now-(R.lastT||now))/1000)); R.lastT=now;
+  const dofK=post.dof?post.dof.k:0, dofOn=lvl>=2&&dofK>.01, aoOn=lvl>=2, needDepth=aoOn||dofOn;
+  let raysK=0, su=.5, sv=.5; if(lvl>=1&&env.shadow>.01){ const x=cam.pos[0]+sd[0]*1000, y=cam.pos[1]+sd[1]*1000, z=cam.pos[2]+sd[2]*1000;
+    const cx=VP[0]*x+VP[4]*y+VP[8]*z+VP[12], cy=VP[1]*x+VP[5]*y+VP[9]*z+VP[13], cw=VP[3]*x+VP[7]*y+VP[11]*z+VP[15];
+    if(cw>0){ su=cx/cw*.5+.5; sv=.5-cy/cw*.5; const off=Math.max(Math.abs(su-.5),Math.abs(sv-.5))-.5; const low=1-smooth(clamp((sd[1]-.1)/.45,0,1)), moon=clamp((env.stars||0)*1.5,0,1);
+      raysK=env.shadow*(1-smooth(clamp(off/.6,0,1)))*lerp(low,.3*low+.15,moon)*(post.rays===undefined?1:post.rays); } }
+  const raysOn=raysK>.01, sc0=Math.max(...env.sunCol,1e-3);
+  fxF.set([tx,ty,1.6,lvl>2?1.15:1.0, su,sv,lvl>2?32:lvl>1?24:16,.85, post.dof?post.dof.focus:10,post.dof?Math.max(2,post.dof.focus*.55):5,lvl>2?9:7,0,
+    Math.ceil(R.W/2),Math.ceil(R.H/2),lvl>2?12:8,0, env.sunCol[0]/sc0,env.sunCol[1]/sc0,env.sunCol[2]/sc0,0]); if(lvl>=1) d.queue.writeBuffer(R.fxBuf,0,fxF);
+  const gr=post.grade||{}, gS=gr.s||[1,1,1], gH=gr.h||[1,1,1], cw0=R.canvas.clientWidth*(window.devicePixelRatio||1), ratio=cw0>0?R.W/cw0:1;
+  const night=clamp((env.stars||0)*1.4,0,1);
+  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette,
+    (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0, aoOn?1:0, raysOn?.26*raysK:0, lvl>=1?1:0,
+    gS[0],gS[1],gS[2],gr.c||0, gH[0],gH[1],gH[2],lvl>=1?clamp(.1+(1-ratio)*.5,.1,.3):0,
+    R.aeTarget||.17,.72,lerp(1.45,1.12,night),dofOn?Math.min(1,dofK):0, window.__fxDebug||0,0,0,0]);
   d.queue.writeBuffer(R.compBuf,0,compF);
   const enc=d.createCommandEncoder();
-  const drawList=(pass,glass,shadow)=>{ for(let m=0;m<lists.length;m++){ const L=lists[m]; const n=glass?L.ngl:(shadow&&CULL.on)?L.nsh:L.nop; if(!n)continue; if(shadow&&(m===MESHIDX.quad||m===MESHIDX.sphLo)) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,n,0,0,glass?glF[m]:opF[m]); } };
+  const drawList=(pass,glass,shadow,all)=>{ for(let m=0;m<lists.length;m++){ const L=lists[m]; const n=glass?L.ngl:(shadow&&CULL.on&&!all)?L.nsh:L.nop; if(!n)continue; if(shadow&&(m===MESHIDX.quad||m===MESHIDX.sphLo)) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,n,0,0,glass?glF[m]:opF[m]); } };
   // shadow
   const shOn=env.shadow>0.01; if(shOn||R.shDirty!==R.shadow){ R.shDirty=shOn?null:R.shadow; /* the shader ignores the map when shadow strength is 0: clear it once, not every frame */
   const sp=enc.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:R.shadow.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}});
   if(shOn){ sp.setPipeline(R.pShadow); sp.setBindGroup(0,R.bgShadow); drawList(sp,false,true); } sp.end(); }
+  if(farDraw){ const p=enc.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:R.shadowFar.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}});
+    p.setPipeline(R.pShadow2); p.setBindGroup(0,R.bgShadow); drawList(p,false,true,true); p.end(); } /* everything in view casts: the near list plus all visible instances */
   // scene
   const PP=R.pipes[R.ms];
   const pass=enc.beginRenderPass({colorAttachments:[R.ms>1?{view:TEX.msaa.createView(),resolveTarget:TEX.hdr.createView(),loadOp:'clear',storeOp:'discard',clearValue:{r:0,g:0,b:0,a:1}}:{view:TEX.hdr.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}],
-    depthStencilAttachment:{view:TEX.depth.createView(),depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}});
+    depthStencilAttachment:{view:R.view.depth,depthLoadOp:'clear',depthStoreOp:needDepth?'store':'discard',depthClearValue:1}});
   pass.setPipeline(PP.scene); pass.setBindGroup(0,R.bgScene); drawList(pass,false);
   pass.setPipeline(PP.cut); for(let m=0;m<lists.length;m++){ const L=lists[m]; if(!L.nct) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,L.nct,0,0,ctF[m]); L.nct=0; }
   pass.setPipeline(PP.sky); pass.setBindGroup(0,PP.bgSky); pass.draw(3); /* sky last: only pixels no geometry covered */
   pass.setPipeline(PP.glass); pass.setBindGroup(0,R.bgScene); drawList(pass,true);
   pass.end();
+  const fxPass=(view,pipe,bgp,load)=>{ const p=enc.beginRenderPass({colorAttachments:[{view,loadOp:load?'load':'clear',storeOp:'store',clearValue:{r:1,g:1,b:1,a:1}}]}); p.setPipeline(pipe); p.setBindGroup(0,bgp); return p; };
+  if(lvl>=1){ const k=(R.aeReset||window.__aeInstant)?1:1-Math.exp(-fdt/1.1); R.aeReset=false; const p=fxPass(R.lumView,R.fxP.adapt,R.bgFx.adapt,true); p.setBlendConstant({r:k,g:k,b:k,a:k}); p.draw(3); p.end(); }
+  if(needDepth){ const p=fxPass(R.view.lin,R.fxP['lin'+(R.ms>1?4:1)],R.bgFx.lin); p.draw(3); p.end(); }
+  if(aoOn){ let p=fxPass(R.view.aoR,R.fxP.ao,R.bgFx.ao); p.draw(3); p.end(); p=fxPass(R.view.ao,R.fxP.blur,R.bgFx.blur); p.draw(3); p.end(); }
+  if(raysOn){ const p=fxPass(R.view.rays,R.fxP.rays,R.bgFx.rays); p.draw(3); p.end(); }
+  if(dofOn){ const p=fxPass(R.view.dof,R.fxP.dof,R.bgFx.dof); p.draw(3); p.end(); }
   for(let i=0;i<TEX.mips.length;i++){ const p=enc.beginRenderPass({colorAttachments:[{view:TEX.mips[i].createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]}); p.setPipeline(R.pDown); p.setBindGroup(0,R.down[i]); p.draw(3); p.end(); }
   for(const u of R.up){ const p=enc.beginRenderPass({colorAttachments:[{view:u.dst.createView(),loadOp:'load',storeOp:'store'}]}); p.setPipeline(R.pUp); p.setBindGroup(0,u.bg); p.draw(3); p.end(); }
   const cur=R.ctx.getCurrentTexture();

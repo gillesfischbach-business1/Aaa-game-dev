@@ -1,13 +1,16 @@
 /* ===== Settings, key bindings, save games, options menu ===== */
 const PRESETS={
- niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8,detail:0},
- mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12,detail:1},
+ niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8,detail:0,fx:0},
+ mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12,detail:1,fx:1},
  /* Galaxy S21 FE class (Adreno 660 / Mali-G78, DPR 2.6-3): scale is a fraction of the NATIVE panel resolution here (dprCap lifts the 1.5 clamp) */
- handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12,detail:1},
- hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16,detail:2},
- ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22,detail:2}};
+ handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12,detail:1,fx:1},
+ hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16,detail:2,fx:2},
+ ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22,detail:2,fx:3}};
 /* Detail level for flowers, grass, roadside posts, fireflies, birds and the finer sky layers: 0 off, 1 normal, 2 rich.
    Older saved settings have no value yet: then the preset decides. */
+/* Light effects: 0 off; 1 sun rays, eye adaptation, sharpening (cheap, also on older cards and phones); 2 + ambient occlusion,
+   soft round shadow edges, depth of field in film moments; 3 + contact-hardening shadows and more samples. Older saves: the preset decides. */
+function fxLevel(){ const g=SET.gfx; if(g.fx!==undefined&&g.fx!==null) return g.fx|0; const p=PRESETS[g.preset]; return p&&p.fx!==undefined?p.fx:1; }
 function detailLevel(){ const g=SET.gfx; if(g.detail!==undefined&&g.detail!==null) return g.detail|0; const p=PRESETS[g.preset]; return p&&p.detail!==undefined?p.detail:1; }
 const DEFAULTS={
  gfx:{preset:'hoch',scale:1.0,adaptive:true,shadows:2048,msaa:true,viewDist:560,bloom:1,exposure:0,fov:0,vignette:true,grain:true,traffic:16,fps:false,fxaa:true},
@@ -43,7 +46,7 @@ function keyName(k){ return k===' '?'Leertaste':k==='arrowup'?'↑':k==='arrowdo
 function applySettings(){
   const g=SET.gfx;
   if(R.ok){ R.maxScale=g.scale*Math.min(window.devicePixelRatio||1,g.dprCap||1.5); if(!g.adaptive) R.scale=R.maxScale; else R.scale=Math.min(R.scale||R.maxScale,R.maxScale); R.needResize=true;
-    if(g.shadows) setShadowSize(g.shadows); setMSAA(g.msaa); }
+    if(g.shadows) setShadowSize(g.shadows); setMSAA(g.msaa); R.fx=fxLevel(); }
   Audio_.vol={master:SET.snd.master,music:SET.snd.music,engine:SET.snd.engine,fx:SET.snd.fx,amb:SET.snd.amb}; Audio_.muted=SET.snd.mute; Audio_.applyVolumes();
   const mb=$('btnMute'); if(mb) mb.textContent=SET.snd.mute?'✕':'♪';
   document.documentElement.style.setProperty('--touch',SET.ctl.touchSize);
@@ -83,6 +86,7 @@ function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
     h+=row('Kantenglättung (FXAA)',toggle('o_fxaa',g.fxaa!==false),'Glättet Kanten auf jeder Stufe, kostet kaum Leistung'); h+=row('Kantenglättung stark',toggle('o_msaa',g.msaa),'4× MSAA, braucht eine starke Grafikkarte');
     h+=row('Sichtweite',slider('o_view',250,900,10,g.viewDist,v=>v+' m'));
+    h+=row('Lichteffekte',select('o_fx',[[0,'Aus'],[1,'Normal'],[2,'Hoch'],[3,'Ultra']],fxLevel()),'Normal: Lichtstrahlen, Augen-Anpassung, Schärfe · Hoch: dazu Umgebungsverdeckung, weiche Schatten, Tiefenschärfe in Filmszenen · Ultra: dazu Kontaktschatten');
     h+=row('Natur und Details',select('o_detail',[[0,'Aus'],[1,'Normal'],[2,'Viel']],detailLevel()),'Blumen, Gräser, Leitpfosten, Glühwürmchen, Vögel, Milchstraße');
     h+=row('Verkehrsdichte',slider('o_traffic',0,30,1,g.traffic,v=>v+' Autos'));
     h+=row('Leuchten (Bloom)',slider('o_bloom',0,2,.05,g.bloom,pct));
@@ -111,7 +115,7 @@ function bindOptions(){ const on=(id,ev,fn)=>{ const e=$(id); if(e) e.addEventLi
   const chk=(id,set)=>on(id,'change',e=>{ set(e.target.checked); applySettings(); saveSettings(); });
   const custom=()=>{ SET.gfx.preset='custom'; const p=$('o_preset'); if(p) p.value='custom'; };
   on('o_preset','change',e=>{ const p=PRESETS[e.target.value]; SET.gfx.preset=e.target.value; if(p){ delete SET.gfx.dprCap; delete SET.gfx.fpsCap; delete SET.gfx.minScale; Object.assign(SET.gfx,p); } applySettings(); saveSettings(); renderOptions(); });
-  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_detail','change',e=>{ SET.gfx.detail=+e.target.value; custom(); applySettings(); saveSettings(); });
+  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_detail','change',e=>{ SET.gfx.detail=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_fx','change',e=>{ SET.gfx.fx=+e.target.value; custom(); applySettings(); saveSettings(); });
   chk('o_msaa',v=>{ SET.gfx.msaa=v; custom(); }); chk('o_fxaa',v=>{ SET.gfx.fxaa=v; }); num('o_view',v=>SET.gfx.viewDist=v,custom); num('o_traffic',v=>SET.gfx.traffic=v,custom); num('o_bloom',v=>SET.gfx.bloom=v,custom);
   num('o_exposure',v=>SET.gfx.exposure=v); num('o_fov',v=>SET.gfx.fov=v); chk('o_vignette',v=>SET.gfx.vignette=v); chk('o_grain',v=>SET.gfx.grain=v); chk('o_fps',v=>SET.gfx.fps=v);
   for(const k of ['master','music','engine','fx','amb']) num('o_'+k,v=>SET.snd[k]=v); chk('o_mute',v=>SET.snd.mute=v);

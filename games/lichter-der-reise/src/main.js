@@ -1,6 +1,6 @@
 /* ===== Boot, UI wiring, input ===== */
 const touchResets=[];
-function initUI(){
+function initUI(){ initPhotoMode();
   bindUI();
   addEventListener('keydown',e=>{ const k=(e.key||'').toLowerCase();
     if(!$('optO').hidden){ if(rebinding){ e.preventDefault&&e.preventDefault(); handleRebind(k); return; } if(k==='escape') closeOptions(); return; }

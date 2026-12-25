@@ -292,6 +292,19 @@ html,body{-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adj
   .overlay .card{max-height:calc(100dvh - 24px);overflow:auto}
 }
 
+/* ---------- Fotomodus ---------- */
+body.photo-mode #hud,body.photo-mode #touch,body.photo-mode #bark,body.photo-mode #dash,body.photo-mode #obj{display:none!important}
+#photoUI{position:fixed;left:50%;bottom:calc(14px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:30;display:flex;flex-direction:column;gap:6px;align-items:center;
+  background:var(--glass);border:1px solid var(--line);border-radius:16px;padding:10px 14px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);max-width:calc(100vw - 20px)}
+#photoUI[hidden]{display:none}
+#photoUI .ph-row{display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center}
+#photoUI .ph-title{font-family:'Instrument Serif',serif;font-style:italic;font-size:22px;color:var(--gold)}
+#photoUI .ph-hour{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)} #photoUI .ph-hour b{color:var(--ink);min-width:44px}
+#photoUI .ph-help{font-size:12px;color:var(--muted);text-align:center}
+#photoUI.flash::after{content:'';position:fixed;inset:-100vh -100vw;background:#fff;opacity:.55;pointer-events:none;animation:phf .35s ease-out forwards}
+@keyframes phf{to{opacity:0}}
+@media (pointer:coarse){ #photoUI .ph-help{display:none} }
+
 </style>
 </head>
 <body>
@@ -373,11 +386,17 @@ html,body{-webkit-touch-callout:none;-webkit-text-size-adjust:100%;text-size-adj
   </div>
 </div>
 
+<div id="photoUI" hidden>
+  <div class="ph-row"><span class="ph-title">Fotomodus</span><button class="btn ghost sm" id="phLook">Stil: Natürlich</button>
+    <label class="ph-hour">Tageszeit <input type="range" id="phHour" min="0" max="23.99" step="0.05" value="12"> <b id="phHourT">12:00</b></label>
+    <button class="btn sm" id="phSave">Foto speichern</button><button class="btn ghost sm" id="phBack">Zurück</button></div>
+  <div class="ph-help">Ziehen oder Pfeiltasten: Kamera drehen · Mausrad oder Q/E: Abstand · T: Stil · Leertaste: Foto · F oder Esc: weiterfahren</div>
+</div>
 <div class="overlay" id="pauseO" hidden>
   <div class="card" style="align-items:flex-start">
     <div class="eyebrow">Pause</div>
     <h2>Kurz durchatmen.</h2>
-    <div class="row"><button class="btn" id="btnResume">Weiterfahren</button><button class="btn ghost" id="btnOptPause">Optionen</button><button class="btn ghost" id="btnPaint">Lackierung</button><button class="btn ghost" id="btnReset">Zurück auf die Straße</button><button class="btn ghost" id="btnRestart">Neues Spiel</button></div>
+    <div class="row"><button class="btn" id="btnResume">Weiterfahren</button><button class="btn ghost" id="btnOptPause">Optionen</button><button class="btn ghost" id="btnPaint">Lackierung</button><button class="btn ghost" id="btnPhoto">Fotomodus (F)</button><button class="btn ghost" id="btnReset">Zurück auf die Straße</button><button class="btn ghost" id="btnRestart">Neues Spiel</button></div>
   </div>
 </div>
 
@@ -504,7 +523,7 @@ const PI=3.14159265;
 struct Scene{
   viewProj:mat4x4f, lightVP:mat4x4f, camPos:vec4f, camRight:vec4f, camUp:vec4f, camFwd:vec4f,
   sunDir:vec4f, sunCol:vec4f, skyTop:vec4f, skyHor:vec4f, skyGround:vec4f, ambTop:vec4f, ambBot:vec4f, misc:vec4f,
-  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>, fx:vec4f
+  lightPos:array<vec4f,${NL}>, lightCol:array<vec4f,${NL}>, lightGrid:array<vec4u,64>, fx:vec4f, lightVP2:mat4x4f, carN:vec4f, cars:array<vec4f,48>
 };
 fn lightMask(P:vec3f)->u32{ let c=vec2i(clamp(floor((P.xz-vec2f(S.camFwd.w,S.misc.w))/24.0),vec2f(0.0),vec2f(15.0))); let k=c.y*16+c.x; return S.lightGrid[k>>2u][k&3]; }
 @group(0) @binding(0) var<uniform> S:Scene;
@@ -524,7 +543,17 @@ fn skyColor(dir:vec3f)->vec3f{
   let sd=S.sunDir.xyz; let mu=max(dot(dir,sd),0.0);
   c+=S.sunCol.rgb*(pow(mu,5.0)*0.22+pow(mu,40.0)*0.5)*smoothstep(-0.25,0.05,y+0.1);
   return c;
-}`;
+}
+/* light in the air: every lamp near the camera lights up the haze along the view ray (closed-form integral of 1/d^2 along the ray),
+   so street lamps, shop lights and headlights get a soft glowing halo at night or in rain. Light effects level 2 and up (S.fx.z>=2). */
+fn lampGlow(O:vec3f,dir:vec3f,t:f32)->vec3f{
+  if(S.fx.z<1.5){ return vec3f(0.0); }
+  let n=i32(S.misc.x); if(n==0){ return vec3f(0.0); }
+  let dens=(0.0007+0.0011*S.ambBot.w+S.skyHor.w*0.15)*0.6; var g=vec3f(0.0);
+  for(var k=0;k<n;k++){ let lc=S.lightCol[k]; let q=S.lightPos[k].xyz-O; let b=dot(q,dir); let h2=max(dot(q,q)-b*b,0.04); let h=sqrt(h2);
+    if(h>lc.w*0.35){ continue; }
+    let I=(atan((t-b)/h)-atan(-b/h))/h; g+=lc.rgb*min(I,10.0)*(1.0-smoothstep(lc.w*0.1,lc.w*0.35,h))*exp(-max(b,0.0)*0.012); }
+  return g*dens; }`;
 
 const WGSL_SCENE=WGSL_COMMON+/* wgsl */`
 struct Inst{ a:vec4f, b:vec4f, c:vec4f, d:vec4f };
@@ -533,6 +562,7 @@ struct Inst{ a:vec4f, b:vec4f, c:vec4f, d:vec4f };
 @group(0) @binding(3) var shadowSmp:sampler_comparison;
 @group(0) @binding(4) var atlas:texture_2d<f32>;
 @group(0) @binding(5) var linSmp:sampler;
+@group(0) @binding(6) var shadowFar:texture_depth_2d; // second, coarse sun shadow map for the distance (fx level 2+)
 struct VO{ @builtin(position) pos:vec4f, @location(0) wp:vec3f, @location(1) n:vec3f, @location(2) lp:vec3f, @location(3) on:vec3f,
   @location(4) col:vec4f, @location(5) @interpolate(flat) mat:vec4f, @location(6) uv:vec2f, @location(7) @interpolate(flat) sc:vec4f };
 fn rot(v:vec3f,it:Inst)->vec3f{
@@ -562,31 +592,69 @@ fn leafDisp(wp:vec3f,dir:vec3f,s:vec3f)->vec3f{
   let sway=vec3f(sin(t*1.1+wp.x*0.21+wp.z*0.13),0.0,cos(t*0.9+wp.z*0.19))*0.045*r+vec3f(sin(t*3.7+wp.y*1.3+wp.x),sin(t*4.3+wp.z*1.7),cos(t*3.1+wp.y))*0.012*r;
   return wp+normalize(dir)*(n-0.5)*r*0.42+sway; // crowns breathe in the wind
 }
-@vertex fn vsShadow(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{
-  let it=I[ii]; var wp=rot(p*it.b.xyz,it)+it.a.xyz; if(floor(it.b.w)==11.0){ wp=leafDisp(wp,rot(p,it),it.b.xyz); } if(it.d.w>0.5){ wp=bendP(wp); } return S.lightVP*vec4f(wp,1.0);
-}
+fn shadowWP(p:vec3f,ii:u32)->vec3f{ let it=I[ii]; var wp=rot(p*it.b.xyz,it)+it.a.xyz; if(floor(it.b.w)==11.0){ wp=leafDisp(wp,rot(p,it),it.b.xyz); } if(it.d.w>0.5){ wp=bendP(wp); } return wp; }
+@vertex fn vsShadow(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{ return S.lightVP*vec4f(shadowWP(p,ii),1.0); }
+@vertex fn vsShadow2(@location(0) p:vec3f,@builtin(instance_index) ii:u32)->@builtin(position) vec4f{ return S.lightVP2*vec4f(shadowWP(p,ii),1.0); }
 // analytic exponential height fog with forward scattering toward the sun
-fn applyFog(col:vec3f,P:vec3f,V:vec3f,dist:f32,a:f32)->vec3f{
+fn fogAmt(P:vec3f,dist:f32)->f32{
   let b=0.028; let cy=max(S.camPos.y,-40.0); let py=max(P.y,-40.0); let dy=py-cy;
   var k=exp(-b*cy); if(abs(dy)>0.01){ k=(exp(-b*cy)-exp(-b*py))/(b*dy); }
-  let f=clamp(1.0-exp(-dist*S.skyHor.w*1.15*k),0.0,0.985);
+  return clamp(1.0-exp(-dist*S.skyHor.w*1.15*k),0.0,0.985); }
+fn applyFog(col:vec3f,P:vec3f,V:vec3f,dist:f32,a:f32)->vec3f{
+  let f=fogAmt(P,dist);
   let mu=max(dot(-V,S.sunDir.xyz),0.0);
   let ins=skyColor(-V)*0.92+S.sunCol.rgb*S.sunDir.w*(0.05*pow(mu,6.0)+0.02*pow(mu,2.0));
   return mix(col,ins*a,f);
 }
-fn shadowAt(P:vec3f,N:vec3f)->f32{
-  if(S.sunDir.w<=0.001){ return 1.0; }
-  let q=S.lightVP*vec4f(P+N*0.06,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
+/* Sun shadow. S.fx.z picks the filter: 1 = 3x3 PCF (the old look, cheapest), 2 = 16-tap Vogel disk turned per pixel (soft, round edges;
+   4 probe taps first, the other 12 only in the half shadow), 3 = like 2 with a blocker search first, so the edge is sharp where the
+   shadow touches its caster and grows softer with distance (contact hardening, as with a real sun). The pattern does not move with
+   time: there is no temporal smoothing, so moving noise would crawl. */
+fn ign(p:vec2f)->f32{ return fract(52.9829189*fract(dot(p,vec2f(0.06711056,0.00583715)))); }
+fn vogel(k:i32,n:f32,a:f32)->vec2f{ let r=sqrt((f32(k)+0.5)/n); let th=f32(k)*2.39996323+a; return vec2f(cos(th),sin(th))*r; }
+/* far map: about 420 m wide in front of the camera, 4 taps; it takes over where the sharp near map ends */
+fn shadowFarAt(P:vec3f,N:vec3f)->f32{
+  let q=S.lightVP2*vec4f(P+N*0.25,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
   if(any(uv<vec2f(0.001)) || any(uv>vec2f(0.999)) || q.z>1.0){ return 1.0; }
-  let t=S.misc.z; var s=0.0;
-  for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vec2f(f32(x),f32(y))*t*1.2,q.z-0.0005); } }
-  s/=9.0;
+  let t=1.0/f32(textureDimensions(shadowFar).x); var s=0.0;
+  for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowFar,shadowSmp,uv+vec2f(f32(x),f32(y))*1.6*t,q.z-0.0004); } }
+  let edge=smoothstep(0.8,1.0,max(abs(q.x),abs(q.y)));
+  return mix(s/9.0*0.85+0.15,1.0,edge); } // far shadows a touch lighter: softer, less blotchy in the distance
+fn shadowAt(P:vec3f,N:vec3f,px:vec2f)->f32{
+  if(S.sunDir.w<=0.001){ return 1.0; }
+  let far=S.fx.w>0.5;
+  let q=S.lightVP*vec4f(P+N*0.06,1.0); let uv=vec2f(q.x*0.5+0.5,0.5-q.y*0.5);
+  if(any(uv<vec2f(0.001)) || any(uv>vec2f(0.999)) || q.z>1.0){ if(far){ return mix(1.0,shadowFarAt(P,N),S.sunDir.w); } return 1.0; }
+  let t=S.misc.z; var s=0.0; let lvl=S.fx.z;
+  if(lvl<1.5){
+    for(var y=-1;y<=1;y++){ for(var x=-1;x<=1;x++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vec2f(f32(x),f32(y))*t*1.2,q.z-0.0005); } }
+    s/=9.0;
+  } else {
+    let ang=ign(px)*6.2831853; var rad=1.9;
+    if(lvl>2.5){ // blocker search: how far above the receiver is the caster? (light depth spans 10..420 m)
+      let sz=vec2f(textureDimensions(shadowTex)); var bs=0.0; var bn=0.0;
+      for(var k=0;k<8;k++){ let c=clamp(vec2i((uv+vogel(k,8.0,ang)*7.0*t)*sz),vec2i(0),vec2i(sz)-1); let z=textureLoad(shadowTex,c,0); if(z<q.z-0.0008){ bs+=z; bn+=1.0; } }
+      if(bn>0.5){ let pen=(q.z-bs/bn)*410.0; rad=clamp(pen*0.03/(116.0*t),1.0,7.0); } else { rad=0.0; }
+    }
+    let bias=0.0005+0.00012*rad;
+    if(rad==0.0){ s=1.0; } else {
+    for(var k=0;k<4;k++){ s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vogel(k*4+1,16.0,ang)*rad*t,q.z-bias); }
+    if(s>0.0&&s<4.0){ for(var k=0;k<16;k++){ if(k%4==1){ continue; } s+=textureSampleCompareLevel(shadowTex,shadowSmp,uv+vogel(k,16.0,ang)*rad*t,q.z-bias); } s/=16.0; }
+    else { s/=4.0; } }
+  }
   let edge=smoothstep(0.85,1.0,max(abs(q.x),abs(q.y)));
-  return mix(1.0,mix(1.0,s,S.sunDir.w),1.0-edge);
+  var outer=1.0; if(far&&edge>0.0){ outer=shadowFarAt(P,N); }
+  return mix(1.0,mix(outer,s,1.0-edge),S.sunDir.w);
 }
 fn Dggx(nh:f32,a:f32)->f32{ let a2=a*a; let d=nh*nh*(a2-1.0)+1.0; return a2/(PI*d*d+1e-6); }
 fn Vis(nl:f32,nv:f32,a:f32)->f32{ return 0.5/(nl*(nv*(1.0-a)+a)+nv*(nl*(1.0-a)+a)+1e-5); }
 fn Fs(f0:vec3f,c:f32)->vec3f{ return f0+(vec3f(1.0)-f0)*pow(1.0-c,5.0); }
+fn envBRDF(f0:vec3f,rough:f32,nv:f32)->vec3f{
+  let r=rough*vec4f(-1.0,-0.0275,-0.572,0.022)+vec4f(1.0,0.0425,1.04,-0.04);
+  let a=min(r.x*r.x,exp2(-9.28*nv))*r.x+r.y; let ab=vec2f(-1.04,1.04)*a+r.zw; return f0*ab.x+ab.y; }
+/* share of the light that is ambient (sky, bounce): screen-space AO darkens only that share. Written to the alpha channel of the
+   HDR target; the sky writes 2.0 there, so later passes can tell sky from geometry without a depth buffer. */
+var<private> gAmb:vec3f; var<private> gMask:f32;
 struct Surf{ alb:vec3f, rough:f32, metal:f32, em:vec3f, n:vec3f, ao:f32, wet:f32, coat:f32, wrap:f32 };
 fn hemi(N:vec3f)->vec3f{ return mix(S.ambBot.rgb,S.ambTop.rgb,N.y*0.5+0.5); }
 fn shade(P:vec3f,V:vec3f,s:Surf,sh:f32)->vec3f{
@@ -599,13 +667,14 @@ fn shade(P:vec3f,V:vec3f,s:Surf,sh:f32)->vec3f{
   let F=Fs(f0,max(dot(H,V),0.0));
   col+=S.sunCol.rgb*sh*(dc*wrapD/PI*(vec3f(1.0)-F) + F*Dggx(max(dot(N,H),0.0),a)*Vis(nl,nv,a)*nl);
   if(s.coat>0.0){ col+=S.sunCol.rgb*sh*s.coat*Fs(vec3f(0.04),max(dot(H,V),0.0))*Dggx(max(dot(N,H),0.0),0.012)*Vis(nl,nv,0.012)*nl; }
-  // ambient: hemisphere diffuse + sky reflection
-  col+=dc*hemi(N)*s.ao;
-  let R=reflect(-V,N);
-  let Fr=f0+(max(vec3f(1.0-s.rough),f0)-f0)*pow(1.0-nv,5.0);
-  let env=skyColor(normalize(vec3f(R.x,max(R.y,-0.2),R.z)));
-  col+=env*Fr*mix(1.0,0.15,s.rough)*s.ao*mix(0.5,1.0,sh);
-  if(s.coat>0.0){ col+=env*s.coat*(0.04+0.96*pow(1.0-nv,5.0))*mix(0.6,1.0,sh); }
+  // ambient: hemisphere diffuse + sky reflection. The reflection uses the split-sum fit by Karis/Lazarov, so rough plaster or stone
+  // no longer turns into a mirror at grazing angles, and a rough surface sees a blurred sky (direction bent towards the normal).
+  var amb=dc*hemi(N)*s.ao;
+  let R=reflect(-V,N); let Rb=normalize(mix(R,N,s.rough*s.rough));
+  let env=skyColor(normalize(vec3f(Rb.x,max(Rb.y,-0.2),Rb.z)));
+  amb+=env*envBRDF(f0,s.rough,nv)*s.ao*mix(0.5,1.0,sh);
+  if(s.coat>0.0){ let envC=skyColor(normalize(vec3f(R.x,max(R.y,-0.2),R.z))); amb+=envC*s.coat*(0.04+0.96*pow(1.0-nv,5.0))*mix(0.6,1.0,sh); }
+  col+=amb; gAmb=amb;
   // point lights
   let cnt=i32(S.misc.x);
   let rightH=normalize(vec3f(-V.z,0.0,V.x)+vec3f(1e-4,0.0,0.0));
@@ -706,7 +775,12 @@ fn facade(i:VO,N:vec3f,V:vec3f,fw:f32)->Surf{
       let iroom=surf*lamp; let ifade=fade*smoothstep(0.03,0.2,rd.z);
       room=mix(room,tone*iroom,ifade);
       let shop=step(fl,0.5); // ground floor: shop windows are lit from the street and show their goods
-      let goods=mix(1.0,0.55+0.9*hash2(vec2f(floor(hp.x*3.0)+cellU*7.0,floor(hp.y*2.2))),shop*step(hp.y,1.9)*step(tz,min(tx,ty)));
+      // shop goods: shelves with rows of products of different height and colour (was a coarse block pattern); fades out with distance
+      let rowI=floor(hp.y/0.55); let sy=fract(hp.y/0.55)*0.55; let pu=hp.x/0.16+rowI*0.37; let pid=floor(pu)+rowI*17.0+cellU*7.0; let ph=hash2(vec2f(pid,rowI+seed));
+      let inProd=step(0.05,sy)*step(sy,0.16+0.3*ph)*step(0.12,fract(pu))*step(fract(pu),0.9);
+      var gcol=mix(vec3f(0.5,0.47,0.44),mix(vec3f(0.9,0.86,0.78),0.35+0.65*vec3f(ph,fract(ph*7.3),fract(ph*13.7)),0.75)*1.35,inProd);
+      gcol*=mix(1.0,0.3,step(sy,0.035));
+      let goods=mix(vec3f(1.0),gcol,shop*step(hp.y,1.9)*step(tz,min(tx,ty))*fade);
       let dayRoom=surf*goods*(S.ambTop.rgb+S.ambBot.rgb)*mix(0.07,0.5,shop)*(1.0-tt/(dep*2.2))*ifade;
       let curt=step(0.6,hash2(vec2f(cellU,fl)+3.1)); let cpos=abs(wx)>0.55-0.2*h;
       if(curt>0.5&&cpos){ room*=vec3f(0.9,0.6,0.45)*(0.8+0.2*sin(wx*40.0)); }
@@ -726,10 +800,17 @@ fn facade(i:VO,N:vec3f,V:vec3f,fw:f32)->Surf{
   return s;
 }
 
-@fragment fn fs(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ return vec4f(fsBody(i,ff).rgb,1.0); }
-@fragment fn fsCut(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ let c=fsBody(i,ff); if(c.a<0.5){ discard; } return vec4f(c.rgb,1.0); }
+@fragment fn fs(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ return vec4f(fsBody(i,ff).rgb,gMask); }
+@fragment fn fsCut(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{ let c=fsBody(i,ff); if(c.a<0.5){ discard; } return vec4f(c.rgb,gMask); }
+/* soft dark patch under every car near the camera (analytic box occlusion of the sky light): cars stand on the road instead of floating,
+   at every graphics level and also at night, where there is no sun shadow. S.cars: [x, z, cos h, sin h] [half width, half length, strength, -] */
+fn carAO(p:vec2f)->f32{ var o=1.0; let n=i32(S.carN.x);
+  for(var k=0;k<n;k++){ let a=S.cars[k*2]; let b=S.cars[k*2+1]; let d=p-a.xy; if(dot(d,d)>40.0){ continue; }
+    let q=vec2f(abs(d.x*a.z-d.y*a.w),abs(d.x*a.w+d.y*a.z))-b.xy*0.85; let sd=length(max(q,vec2f(0.0)))+min(max(q.x,q.y),0.0);
+    o*=1.0-b.z*(1.0-smoothstep(-0.5,1.0,sd)); }
+  return o; }
 fn fsBody(i:VO,ff:bool)->vec4f{
-  var cutA=1.0;
+  var cutA=1.0; gAmb=vec3f(0.0);
   let fwW=length(fwidth(i.wp)); let fwL=length(fwidth(i.lp));
   var N=normalize(i.n); if(!ff){ N=-N; }
   let toC=S.camPos.xyz-i.wp; let dist=length(toC); let V=toC/dist;
@@ -837,10 +918,12 @@ fn fsBody(i:VO,ff:bool)->vec4f{
     s.alb=gcol*(0.7+0.5*f)*(0.8+0.4*f2*fade)*(0.75+0.6*blade*fade)*mow; s.rough=0.95; s.wrap=0.35;
     if(i.col.a>0.5){ let row=fract(q.x*0.5); s.alb*=mix(1.0,0.72,step(0.5,row)*fade); }
   }
-  if(direct){ let sh=shadowAt(i.wp,N); s.em+=leafEm*sh; col=shade(i.wp,V,s,sh); }
-  // atmosphere: distance + height fog tinted by sky in view direction
-  let fogD=S.skyHor.w;
-  col=applyFog(col,i.wp,V,dist,1.0);
+  if(direct&&S.carN.x>0.5&&N.y>0.6&&i.wp.y<0.7){ s.ao*=carAO(i.wp.xz); }
+  if(direct){ let sh=shadowAt(i.wp,N,i.pos.xy); s.em+=leafEm*sh; col=shade(i.wp,V,s,sh); }
+  let lw=vec3f(0.2126,0.7152,0.0722);
+  gMask=clamp(dot(gAmb,lw)/max(dot(col,lw),1e-4),0.0,1.0)*(1.0-fogAmt(i.wp,dist))*(1.0-0.5*smoothstep(0.85,0.98,N.y)); // wide flat ground gets at most half the AO, avoids blotches
+  // atmosphere: distance + height fog tinted by sky in view direction, then lamp light scattered in the air between camera and surface
+  col=applyFog(col,i.wp,V,dist,1.0)+lampGlow(S.camPos.xyz,-V,dist);
   return vec4f(col,cutA);
 }
 @fragment fn fsGlass(i:VO,@builtin(front_facing) ff:bool)->@location(0) vec4f{
@@ -848,7 +931,7 @@ fn fsBody(i:VO,ff:bool)->vec4f{
   let toC=S.camPos.xyz-i.wp; let dist=length(toC); let V=toC/dist;
   let R=reflect(-V,N); let nv=max(dot(N,V),0.0); let fres=0.06+0.94*pow(1.0-nv,5.0);
   var refl=skyColor(R)*fres;
-  let L=S.sunDir.xyz; let H=normalize(L+V); refl+=S.sunCol.rgb*shadowAt(i.wp,N)*Dggx(max(dot(N,H),0.0),0.01)*0.04*max(dot(N,L),0.0);
+  let L=S.sunDir.xyz; let H=normalize(L+V); refl+=S.sunCol.rgb*shadowAt(i.wp,N,i.pos.xy)*Dggx(max(dot(N,H),0.0),0.01)*0.04*max(dot(N,L),0.0);
   let cnt=i32(S.misc.x);
   var lm=lightMask(i.wp);
   while(lm!=0u){ let k=countTrailingZeros(lm); lm&=lm-1u; let lc=S.lightCol[k]; var Lp=S.lightPos[k].xyz-i.wp; let d=length(Lp); if(d>lc.w){ continue; } Lp/=d;
@@ -919,7 +1002,8 @@ fn ridgeH(az:vec2f,k:f32,o:vec2f,base:f32,amp:f32,fine:f32)->f32{ return base+am
       nearC+=vec3f(1.0,0.62,0.3)*step(0.992,lh)*smoothstep(0.0,0.004,h2-d.y)*night*0.6; }
     c=mix(c,nearC,1.0-smoothstep(h2-aa,h2+aa,d.y));
   }
-  return vec4f(c,1.0);
+  c+=lampGlow(S.camPos.xyz,d,500.0);
+  return vec4f(c,2.0); // alpha 2 marks sky for the post passes
 }`;
 
 const WGSL_POST=/* wgsl */`
@@ -952,7 +1036,13 @@ struct VO{ @builtin(position) pos:vec4f, @location(0) uv:vec2f };
 @group(0) @binding(0) var hdr:texture_2d<f32>;
 @group(0) @binding(1) var blm:texture_2d<f32>;
 @group(0) @binding(2) var smp:sampler;
-@group(0) @binding(3) var<uniform> C:array<vec4f,4>; // [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette] [fxaa on,-,-,-]
+/* [exposure,bloom,flash,fade] [time,saturation,grain,chromatic] [tint rgb, vignette] [fxaa on, AO, sun rays, auto exposure]
+   [shadow tint rgb, contrast] [highlight tint rgb, sharpen] [exposure target, min, max, depth of field] [-] */
+@group(0) @binding(3) var<uniform> C:array<vec4f,8>;
+@group(0) @binding(4) var aoT:texture_2d<f32>;
+@group(0) @binding(5) var rayT:texture_2d<f32>;
+@group(0) @binding(6) var lumT:texture_2d<f32>;
+@group(0) @binding(7) var dofT:texture_2d<f32>;
 fn aces(x:vec3f)->vec3f{
   let m1=mat3x3f(vec3f(0.59719,0.07600,0.02840),vec3f(0.35458,0.90834,0.13383),vec3f(0.04823,0.01566,0.83777));
   let m2=mat3x3f(vec3f(1.60475,-0.10208,-0.00327),vec3f(-0.53108,1.10813,-0.07276),vec3f(-0.07367,-0.00605,1.07602));
@@ -974,12 +1064,37 @@ fn fxaa(uv:vec2f,cM:vec3f)->vec3f{
   let lB=lum(b); if(lB<lMin||lB>lMax){ return a; } return b; }
 @fragment fn fs(i:VO)->@location(0) vec4f{
   let uv=i.uv; let cc=uv-0.5; let r2=dot(cc,cc); let ca=C[1].w*r2;
-  var h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,textureSampleLevel(hdr,smp,uv,0.0).g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  let c0=textureSampleLevel(hdr,smp,uv,0.0);
+  var h=vec3f(textureSampleLevel(hdr,smp,uv-cc*ca,0.0).r,c0.g,textureSampleLevel(hdr,smp,uv+cc*ca,0.0).b);
+  let sky=clamp(c0.a-1.0,0.0,1.0);
   if(C[3].x>0.5){ h=fxaa(uv,h); }
+  if(C[5].w>0.0){ // contrast-adaptive sharpening: pushes the pixel away from its cross neighbours, never past their range (no halos)
+    let px=1.0/vec2f(textureDimensions(hdr));
+    let n=textureSampleLevel(hdr,smp,uv+vec2f(0.0,-px.y),0.0).rgb; let so=textureSampleLevel(hdr,smp,uv+vec2f(0.0,px.y),0.0).rgb;
+    let w=textureSampleLevel(hdr,smp,uv+vec2f(-px.x,0.0),0.0).rgb; let e=textureSampleLevel(hdr,smp,uv+vec2f(px.x,0.0),0.0).rgb;
+    let mn=min(h,min(min(n,so),min(w,e))); let mx=max(h,max(max(n,so),max(w,e)));
+    let amt=C[5].w*clamp(1.0-(max(mx.g,1e-3)-mn.g)/max(mx.g,1e-3),0.0,1.0); // less on hard edges, more on soft detail
+    h=clamp(h+(h-(n+so+w+e)*0.25)*amt*2.0,mn,mx); }
+  if(C[6].w>0.0){ let d=textureSampleLevel(dofT,smp,uv,0.0); h=mix(h,d.rgb,clamp(d.a*C[6].w,0.0,1.0)); }
+  if(C[3].y>0.0){ let ao=textureSampleLevel(aoT,smp,uv,0.0).r; let m=select(clamp(c0.a,0.0,1.0),0.0,c0.a>1.01); h*=1.0-m*(1.0-ao)*C[3].y; }
+  if(C[3].z>0.0){ h+=textureSampleLevel(rayT,smp,uv,0.0).rgb*C[3].z; }
+  if(C[7].x>0.5){ // test views for tuning (window.__fxDebug): 1 AO, 2 sun rays, 3 AO mask
+    if(C[7].x<1.5){ return vec4f(vec3f(textureSampleLevel(aoT,smp,uv,0.0).r),1.0); }
+    if(C[7].x<2.5){ return vec4f(sqrt(textureSampleLevel(rayT,smp,uv,0.0).rgb),1.0); }
+    return vec4f(vec3f(select(clamp(c0.a,0.0,1.0),0.0,c0.a>1.01)),1.0); }
+  var ex=C[0].x;
+  if(C[3].w>0.0){ // eye adaptation around the exposure each time of day is designed with: only a part of the way, within limits
+    let avg=exp(textureLoad(lumT,vec2i(0),0).r)*ex*dot(C[2].rgb,vec3f(0.3333));
+    ex*=mix(1.0,clamp(pow(C[6].x/max(avg,1e-4),0.35),C[6].y,C[6].z),C[3].w); }
   let b=textureSampleLevel(blm,smp,uv,0.0).rgb;
-  var col=(h+b*C[0].y)*C[0].x*C[2].rgb;
+  var col=(h+b*C[0].y)*ex*C[2].rgb;
   col+=vec3f(1.0,0.12,0.05)*C[0].z*(0.3+r2*3.0);
+  if(C[4].w>0.0){ // contrast around middle grey, on brightness only (keeps the hue)
+    let l0=max(dot(col,vec3f(0.2126,0.7152,0.0722)),1e-5); col*=pow(l0/0.18,C[4].w)*(1.0-sky*0.6)+sky*0.6; }
   col=aces(col);
+  { // split toning: a cooler or warmer cast in shadows and highlights; fades out towards black and on the sky
+    let l=dot(col,vec3f(0.2126,0.7152,0.0722)); let tnt=mix(C[4].rgb,C[5].rgb,smoothstep(0.08,0.75,l));
+    col*=mix(vec3f(1.0),tnt,smoothstep(0.0,0.06,l)*(1.0-sky*0.7)); }
   let l=dot(col,vec3f(0.2126,0.7152,0.0722)); col=mix(vec3f(l),col,C[1].y);
   col*=1.0-C[2].w*smoothstep(0.12,0.8,r2*1.7);
   col=pow(max(col,vec3f(0.0)),vec3f(1.0/2.2));
@@ -987,6 +1102,78 @@ fn fxaa(uv:vec2f,cM:vec3f)->vec3f{
   col+=gn*C[1].z; col*=1.0-C[0].w;
   return vec4f(col,1.0);
 }`;
+
+/* ===== Modern screen effects (graphics setting "Lichteffekte", fxLevel 0..3) =====
+   All passes share one small uniform block F and run after the scene, before bloom and the composite:
+   F[0] [tan x, tan y, AO radius m, AO strength]  F[1] [sun u, sun v, rays on, rays reach]  F[2] [focus m, focus range m, blur px, -]
+   F[3] [half w, half h, AO taps, -]  F[4] [sun colour rgb, -] */
+const FX_HEAD=`struct VO{ @builtin(position) pos:vec4f, @location(0) uv:vec2f };
+@vertex fn vs(@builtin(vertex_index) vi:u32)->VO{ var p=array<vec2f,3>(vec2f(-1,-1),vec2f(3,-1),vec2f(-1,3)); var o:VO; o.pos=vec4f(p[vi],0.0,1.0); o.uv=vec2f(p[vi].x*0.5+0.5,0.5-p[vi].y*0.5); return o; }
+@group(0) @binding(0) var<uniform> F:array<vec4f,5>;
+fn ign(p:vec2f)->f32{ return fract(52.9829189*fract(dot(p,vec2f(0.06711056,0.00583715)))); }
+fn vogel(k:i32,n:f32,a:f32)->vec2f{ let r=sqrt((f32(k)+0.5)/n); let th=f32(k)*2.39996323+a; return vec2f(cos(th),sin(th))*r; }
+`;
+/* depth (MSAA or not) -> half-size linear view depth in metres, always the same corner of each 2x2 block (mixing nearest and farthest
+   would make flat ground look bumpy to the AO). perspective() near 0.3 far 2200: L = n f / (f - d (f - n)); the sky stays 2200. */
+const WGSL_FX_LIN=ms=>FX_HEAD+`@group(0) @binding(1) var dep:${ms?'texture_depth_multisampled_2d':'texture_depth_2d'};
+fn LD(c:vec2i,m:vec2i)->f32{ return textureLoad(dep,min(c,m),0); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let p=vec2i(i.pos.xy); let q=p*2; let m=vec2i(textureDimensions(dep))-1;
+  let z=LD(q,m);
+  return vec4f(660.0/(2200.0-2199.7*z),0.0,0.0,1.0); }`;
+/* ambient occlusion (scalable ambient obscurance after McGuire): view position rebuilt from linear depth, normal from the flatter
+   neighbour pair, a spiral of taps turned per pixel, range-checked so distant walls do not shade the foreground */
+const WGSL_FX_AO=FX_HEAD+`@group(0) @binding(1) var lin:texture_2d<f32>;
+fn VP(p:vec2i,sz:vec2f)->vec3f{ let c=clamp(p,vec2i(0),vec2i(sz)-1); let L=textureLoad(lin,c,0).r; let uv=(vec2f(c)+0.5)/sz;
+  return vec3f((uv.x*2.0-1.0)*F[0].x*L,(1.0-uv.y*2.0)*F[0].y*L,-L); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let sz=vec2f(textureDimensions(lin)); let p=vec2i(i.pos.xy); let P=VP(p,sz); let L=-P.z;
+  if(L>900.0){ return vec4f(1.0); }
+  let r=VP(p+vec2i(1,0),sz)-P; let l=P-VP(p-vec2i(1,0),sz); let u=VP(p+vec2i(0,1),sz)-P; let d=P-VP(p-vec2i(0,1),sz);
+  let dx=select(r,l,abs(l.z)<abs(r.z)); let dy=select(u,d,abs(d.z)<abs(u.z));
+  var N=normalize(cross(dy,dx)); if(dot(N,-P)<0.0){ N=-N; }
+  let rad=F[0].z; let rpx=min(rad/(2.0*F[0].y*L)*sz.y,48.0); if(rpx<1.0){ return vec4f(1.0); }
+  let n=i32(F[3].z); let ang=ign(i.pos.xy)*6.2831853; var acc=0.0;
+  for(var k=0;k<n;k++){ let o=vogel(k,f32(n),ang)*rpx; let Q=VP(p+vec2i(round(o)),sz); let v=Q-P; let vv=dot(v,v);
+    acc+=max(dot(v,N)-0.012*L,0.0)/(vv+0.02)*clamp(1.0-vv/(rad*rad*4.0),0.0,1.0); }
+  let ao=clamp(1.0-F[0].w*2.0*acc/f32(n),0.0,1.0);
+  return vec4f(ao*ao,0.0,0.0,1.0); }`;
+/* 4x4 blur of the AO that does not cross depth edges */
+const WGSL_FX_BLUR=FX_HEAD+`@group(0) @binding(1) var lin:texture_2d<f32>; @group(0) @binding(2) var aoR:texture_2d<f32>;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let p=vec2i(i.pos.xy); let m=vec2i(textureDimensions(lin))-1; let L=textureLoad(lin,p,0).r; var s=0.0; var w=0.0;
+  for(var y=-2;y<2;y++){ for(var x=-2;x<2;x++){ let q=clamp(p+vec2i(x,y),vec2i(0),m); let Lq=textureLoad(lin,q,0).r;
+    let wq=max(0.0,1.0-abs(Lq-L)/(0.04*L+0.15)); s+=textureLoad(aoR,q,0).r*wq; w+=wq; } }
+  return vec4f(select(1.0,s/w,w>0.0),0.0,0.0,1.0); }`;
+/* sun shafts: from each pixel towards the sun, sum the bright sky that is not hidden by buildings, trees or clouds.
+   The sky is told apart by the alpha the sky shader writes (2.0), so this needs no depth buffer. */
+const WGSL_FX_RAYS=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let uv=i.uv; let sun=F[1].xy; let asp=vec2f(F[3].x/F[3].y,1.0); let n=i32(F[1].z); let stp=(sun-uv)/f32(n)*F[1].w;
+  var co=uv+stp*ign(i.pos.xy); var acc=vec3f(0.0); var wt=1.0;
+  for(var k=0;k<n;k++){ let c=textureSampleLevel(hdr,smp,co,0.0); let sk=clamp(c.a-1.0,0.0,1.0);
+    let rd=length((co-sun)*asp); let src=sk*min(c.rgb,vec3f(6.0))*(0.25+exp(-rd*rd*18.0)*3.0);
+    acc+=src*wt; wt*=0.965; co+=stp; }
+  return vec4f(acc/f32(n)*F[4].rgb,1.0); }`;
+/* eye adaptation: log-average brightness of a 16x9 grid (each tap a 2x2 average), weighted to the centre, sky half weight.
+   Written into a 1x1 target that blends towards the new value over time (blend constant = 1 - exp(-dt / tau)). */
+const WGSL_FX_ADAPT=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler;
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let px=1.0/vec2f(textureDimensions(hdr)); var s=0.0; var w=0.0;
+  for(var y=0;y<9;y++){ for(var x=0;x<16;x++){ let uv=vec2f((f32(x)+0.5)/16.0,(f32(y)+0.5)/9.0); let c=textureSampleLevel(hdr,smp,uv+px*0.5,0.0);
+    let l=dot(c.rgb,vec3f(0.2126,0.7152,0.0722)); let d=length(uv-0.5); let wq=(1.3-d)*select(1.0,0.5,c.a>1.5); s+=log(max(l,1e-4))*wq; w+=wq; } }
+  return vec4f(s/w,0.0,0.0,1.0); }`;
+/* depth of field for film moments (conversations, quiet viewpoints, finale): half size, 16 taps on a disk the size of the blur
+   circle; taps that are sharper than the centre count less, so a sharp face does not bleed into the blurred background */
+const WGSL_FX_DOF=FX_HEAD+`@group(0) @binding(1) var hdr:texture_2d<f32>; @group(0) @binding(2) var smp:sampler; @group(0) @binding(3) var lin:texture_2d<f32>;
+fn coc(L:f32)->f32{ return clamp((abs(L-F[2].x)-F[2].y*0.25)/F[2].y,0.0,1.0); }
+@fragment fn fs(i:VO)->@location(0) vec4f{
+  let sz=vec2f(textureDimensions(lin)); let p=vec2i(i.pos.xy); let c0=coc(textureLoad(lin,p,0).r);
+  let base=textureSampleLevel(hdr,smp,i.uv,0.0).rgb; if(c0<0.02){ return vec4f(base,0.0); }
+  let rpx=c0*F[2].z; let ang=ign(i.pos.xy)*6.2831853; var s=base; var w=1.0;
+  for(var k=0;k<16;k++){ let o=vogel(k,16.0,ang)*rpx; let q=clamp(p+vec2i(round(o)),vec2i(0),vec2i(sz)-1); let cq=coc(textureLoad(lin,q,0).r);
+    let wq=clamp(cq*2.0,0.15,1.0); s+=textureSampleLevel(hdr,smp,(i.pos.xy+o)/sz,0.0).rgb*wq; w+=wq; }
+  return vec4f(s/w,smoothstep(0.0,0.3,c0)); }`;
 
 /* ===== Texture atlas drawn with Canvas2D: number plates and signs (4 x 8 slots of 512 x 128) ===== */
 const ATLAS_W=2048, ATLAS_H=1024, SLOT={VAN_PLATE:0,SUP_PLATE:1,BELVAL:2,MONTE:3,CAFE:4,HOTEL:5,PHARMA:6,BOUL:7,PORT:8,RUE:9,BAR:10,SIGN_EHV:11,SIGN_LUX:12,BORDER:13,GLOW:14,LICHT:15,PONT:16,STRAAT:17,FRITES:18,TAXI:19,ZEBRA:20,Z30:21,ARROW:22,SG_PED:23,SG_ONEWAY:24,SG_NOPARK:25,SG_30:26,BIKE:27};
@@ -1292,20 +1479,21 @@ async function initGPU(canvas){
   for(let i=0;i<MESHES.length;i++) { const cap=i===MESHIDX.box?28000:8000; lists.push({cap,op:new Float32Array(cap*16),nop:0,gl:new Float32Array(400*16),ngl:0,nsh:0,rad:meshRad(MESHES[i].m)}); }
   R.lin=device.createSampler({magFilter:'linear',minFilter:'linear',addressModeU:'clamp-to-edge',addressModeV:'clamp-to-edge'});
   R.cmp=device.createSampler({compare:'less',magFilter:'linear',minFilter:'linear'});
-  R.sceneBuf=device.createBuffer({size:596*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.sceneBuf=device.createBuffer({size:808*4,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
   R.instBuf=device.createBuffer({size:MAXI*64,usage:GPUBufferUsage.STORAGE|GPUBufferUsage.COPY_DST});
-  R.compBuf=device.createBuffer({size:64,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.compBuf=device.createBuffer({size:128,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.shadowFar=device.createTexture({size:[1,1],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); /* 1x1 until fx level 2 asks for the far map */
   R.shadowSize=2048; R.shadow=device.createTexture({size:[R.shadowSize,R.shadowSize],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   // atlas
   R.atlas=device.createTexture({size:[ATLAS_W,ATLAS_H],format:'rgba8unorm',usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST});
   let px=null; try{ px=buildAtlas(); }catch(e){ console.warn('atlas',e); }
   if(px) device.queue.writeTexture({texture:R.atlas},px,{bytesPerRow:ATLAS_W*4},[ATLAS_W,ATLAS_H]);
   else device.queue.writeTexture({texture:R.atlas},new Uint8Array(ATLAS_W*ATLAS_H*4).fill(255),{bytesPerRow:ATLAS_W*4},[ATLAS_W,ATLAS_H]);
-  const mods={scene:WGSL_SCENE,sky:WGSL_SKY,post:WGSL_POST,comp:WGSL_COMP}, M={};
+  const mods={scene:WGSL_SCENE,sky:WGSL_SKY,post:WGSL_POST,comp:WGSL_COMP,lin1:WGSL_FX_LIN(false),lin4:WGSL_FX_LIN(true),ao:WGSL_FX_AO,blur:WGSL_FX_BLUR,rays:WGSL_FX_RAYS,adapt:WGSL_FX_ADAPT,dof:WGSL_FX_DOF}, M={};
   for(const k in mods){ M[k]=device.createShaderModule({code:mods[k]}); if(M[k].getCompilationInfo){ const info=await M[k].getCompilationInfo(); for(const msg of info.messages) if(msg.type==='error') throw new Error('WGSL '+k+': '+msg.message+' @'+msg.lineNum+':'+msg.linePos); } }
   const VS=GPUShaderStage.VERTEX, FS=GPUShaderStage.FRAGMENT;
   const bgl=device.createBindGroupLayout({entries:[{binding:0,visibility:VS|FS,buffer:{type:'uniform'}},{binding:1,visibility:VS,buffer:{type:'read-only-storage'}},
-    {binding:2,visibility:FS,texture:{sampleType:'depth'}},{binding:3,visibility:FS,sampler:{type:'comparison'}},{binding:4,visibility:FS,texture:{sampleType:'float'}},{binding:5,visibility:FS,sampler:{type:'filtering'}}]});
+    {binding:2,visibility:FS,texture:{sampleType:'depth'}},{binding:3,visibility:FS,sampler:{type:'comparison'}},{binding:4,visibility:FS,texture:{sampleType:'float'}},{binding:5,visibility:FS,sampler:{type:'filtering'}},{binding:6,visibility:FS,texture:{sampleType:'depth'}}]});
   const bglS=device.createBindGroupLayout({entries:[{binding:0,visibility:VS|FS,buffer:{type:'uniform'}},{binding:1,visibility:VS,buffer:{type:'read-only-storage'}}]});
   const vbuf=[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'},{shaderLocation:1,offset:12,format:'float32x3'},{shaderLocation:2,offset:24,format:'float32x2'}]}];
   const HDR='rgba16float';
@@ -1314,10 +1502,12 @@ async function initGPU(canvas){
   for(const MS of [1,4]){
   R.pScene=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fs',targets:[{format:HDR}]},
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:true,depthCompare:'less'},multisample:{count:MS}});
-  R.pGlass=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsGlass',targets:[{format:HDR,blend:{color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'one',dstFactor:'one-minus-src-alpha'}}}]},
+  R.pGlass=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsGlass',targets:[{format:HDR,blend:{color:{srcFactor:'one',dstFactor:'one-minus-src-alpha'},alpha:{srcFactor:'zero',dstFactor:'one-minus-src-alpha'}}}]}, /* alpha: glass lowers the AO mask / sky mark behind it */
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less'},multisample:{count:MS}});
   R.pShadow=device.createRenderPipeline({layout:device.createPipelineLayout({bindGroupLayouts:[bglS]}),vertex:{module:M.scene,entryPoint:'vsShadow',buffers:[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
     primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'less',depthBias:3,depthBiasSlopeScale:2.0,depthBiasClamp:0.01}});
+  R.pShadow2=device.createRenderPipeline({layout:device.createPipelineLayout({bindGroupLayouts:[bglS]}),vertex:{module:M.scene,entryPoint:'vsShadow2',buffers:[{arrayStride:32,attributes:[{shaderLocation:0,offset:0,format:'float32x3'}]}]},
+    primitive:{topology:'triangle-list',cullMode:'none'},depthStencil:{format:'depth32float',depthWriteEnabled:true,depthCompare:'less',depthBias:4,depthBiasSlopeScale:3.0,depthBiasClamp:0.02}}); /* far map: coarser texels, more bias */
   R.pSky=device.createRenderPipeline({layout:'auto',vertex:{module:M.sky,entryPoint:'vs'},fragment:{module:M.sky,entryPoint:'fs',targets:[{format:HDR}]},primitive:{topology:'triangle-list'},
     depthStencil:{format:'depth24plus',depthWriteEnabled:false,depthCompare:'less-equal'},multisample:{count:MS}});
   const pCut=device.createRenderPipeline({layout:lay,vertex:{module:M.scene,entryPoint:'vs',buffers:vbuf},fragment:{module:M.scene,entryPoint:'fsCut',targets:[{format:HDR}]},
@@ -1326,20 +1516,28 @@ async function initGPU(canvas){
   R.pDown=device.createRenderPipeline({layout:'auto',vertex:{module:M.post,entryPoint:'vs'},fragment:{module:M.post,entryPoint:'down',targets:[{format:R.bloomFmt}]},primitive:{topology:'triangle-list'}});
   R.pUp=device.createRenderPipeline({layout:'auto',vertex:{module:M.post,entryPoint:'vs'},fragment:{module:M.post,entryPoint:'up',targets:[{format:R.bloomFmt,blend:{color:{srcFactor:'one',dstFactor:'one'},alpha:{srcFactor:'one',dstFactor:'one'}}}]},primitive:{topology:'triangle-list'}});
   R.pComp=device.createRenderPipeline({layout:'auto',vertex:{module:M.comp,entryPoint:'vs'},fragment:{module:M.comp,entryPoint:'fs',targets:[{format:R.fmt}]},primitive:{topology:'triangle-list'}});
+  /* modern screen effects (see WGSL_FX_* in shaders.js): built once here, their targets and bind groups in resizeTargets */
+  const fxP=(mod,fmt,blend)=>device.createRenderPipeline({layout:'auto',vertex:{module:M[mod],entryPoint:'vs'},fragment:{module:M[mod],entryPoint:'fs',targets:[blend?{format:fmt,blend}:{format:fmt}]},primitive:{topology:'triangle-list'}});
+  const keep={srcFactor:'constant',dstFactor:'one-minus-constant'};
+  R.fxP={lin1:fxP('lin1','r32float'),lin4:fxP('lin4','r32float'),ao:fxP('ao','r8unorm'),blur:fxP('blur','r8unorm'),rays:fxP('rays','rgba16float'),dof:fxP('dof','rgba16float'),adapt:fxP('adapt','rgba16float',{color:keep,alpha:keep})};
+  R.fxBuf=device.createBuffer({size:80,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  R.lumTex=device.createTexture({size:[1,1],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_SRC}); R.lumView=R.lumTex.createView(); R.aeReset=true; R.fx=1;
   const err=await device.popErrorScope(); if(err) throw new Error('Pipeline: '+err.message);
-  R.makeSceneBG=()=>{ R.bgScene=device.createBindGroup({layout:bgl,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}},{binding:2,resource:R.shadow.createView()},{binding:3,resource:R.cmp},{binding:4,resource:R.atlas.createView()},{binding:5,resource:R.lin}]}); }; R.makeSceneBG(); R.ms=4;
+  R.makeSceneBG=()=>{ R.bgScene=device.createBindGroup({layout:bgl,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}},{binding:2,resource:R.shadow.createView()},{binding:3,resource:R.cmp},{binding:4,resource:R.atlas.createView()},{binding:5,resource:R.lin},{binding:6,resource:R.shadowFar.createView()}]}); }; R.makeSceneBG(); R.ms=4;
   R.bgShadow=device.createBindGroup({layout:bglS,entries:[{binding:0,resource:{buffer:R.sceneBuf}},{binding:1,resource:{buffer:R.instBuf}}]});
   R.canvas=canvas; R.ok=true;
 }
 const TEX={};
 function setShadowSize(n){ if(!R.device||!n||n===R.shadowSize) return; R.shadow.destroy(); R.shadowSize=n; R.shadow=R.device.createTexture({size:[n,n],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); R.makeSceneBG(); }
+function setFarShadow(on){ if(!R.device) return; const n=on?2048:1; if(R.shadowFar.width===n) return; R.shadowFar.destroy();
+  R.shadowFar=R.device.createTexture({size:[n,n],format:'depth32float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING}); R.farValid=false; R.makeSceneBG(); }
 function setMSAA(on){ const ms=on?4:1; if(ms!==R.ms){ R.ms=ms; R.needResize=true; } }
 function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.clientHeight)&&TEX.hdr) { R.needResize=false; return; } // hidden or mid-rotation: keep the last size instead of collapsing to 1x1
   const lim=d.limits.maxTextureDimension2D; R.W=Math.max(1,Math.min(lim,Math.floor(c.clientWidth*R.scale))); R.H=Math.max(1,Math.min(lim,Math.floor(c.clientHeight*R.scale)));
   c.width=R.W; c.height=R.H;
   for(const k in TEX){ const t=TEX[k]; (Array.isArray(t)?t:[t]).forEach(x=>x.destroy()); delete TEX[k]; }
   if(R.ms>1) TEX.msaa=d.createTexture({size:[R.W,R.H],format:'rgba16float',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT});
-  TEX.depth=d.createTexture({size:[R.W,R.H],format:'depth24plus',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT});
+  TEX.depth=d.createTexture({size:[R.W,R.H],format:'depth24plus',sampleCount:R.ms,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   TEX.hdr=d.createTexture({size:[R.W,R.H],format:'rgba16float',usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING});
   TEX.mips=[]; let w=R.W,h=R.H; for(let i=0;i<6;i++){ w=Math.max(1,w>>1); h=Math.max(1,h>>1); TEX.mips.push(d.createTexture({size:[w,h],format:R.bloomFmt,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING})); }
   (R.postBufs||[]).forEach(b=>b.destroy()); R.postBufs=[]; R.down=[]; R.up=[];
@@ -1347,13 +1545,23 @@ function resizeTargets(){ const d=R.device, c=R.canvas; if((!c.clientWidth||!c.c
     return d.createBindGroup({layout:pipe.getBindGroupLayout(0),entries:[{binding:0,resource:src.createView()},{binding:1,resource:R.lin},{binding:2,resource:{buffer:ub}}]}); };
   let src=TEX.hdr; for(let i=0;i<TEX.mips.length;i++){ R.down.push(mk(R.pDown,src,[1/src.width,1/src.height,1.4,i===0?1:0])); src=TEX.mips[i]; }
   for(let i=TEX.mips.length-1;i>0;i--){ const s=TEX.mips[i]; R.up.push({bg:mk(R.pUp,s,[1/s.width,1/s.height,1.0,1.0]),dst:TEX.mips[i-1]}); }
-  R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:TEX.hdr.createView()},{binding:1,resource:TEX.mips[0].createView()},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}}]});
+  { const RT=GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.TEXTURE_BINDING, hw=Math.max(1,Math.ceil(R.W/2)), hh=Math.max(1,Math.ceil(R.H/2)), qw=Math.max(1,Math.ceil(R.W/4)), qh=Math.max(1,Math.ceil(R.H/4));
+    const mk2=(w,h,f)=>d.createTexture({size:[w,h],format:f,usage:RT});
+    TEX.lin=mk2(hw,hh,'r32float'); TEX.aoR=mk2(hw,hh,'r8unorm'); TEX.ao=mk2(hw,hh,'r8unorm'); TEX.rays=d.createTexture({size:[qw,qh],format:'rgba16float',usage:RT|GPUTextureUsage.COPY_SRC}); TEX.dof=mk2(hw,hh,'rgba16float');
+    const V=R.view={}; for(const k of ['hdr','lin','aoR','ao','rays','dof']) V[k]=TEX[k].createView(); V.depth=TEX.depth.createView(); V.mip0=TEX.mips[0].createView();
+    const F={binding:0,resource:{buffer:R.fxBuf}}, bg=(p,e)=>d.createBindGroup({layout:p.getBindGroupLayout(0),entries:e});
+    R.bgFx={lin:bg(R.fxP['lin'+(R.ms>1?4:1)],[{binding:1,resource:V.depth}]), ao:bg(R.fxP.ao,[F,{binding:1,resource:V.lin}]), blur:bg(R.fxP.blur,[{binding:1,resource:V.lin},{binding:2,resource:V.aoR}]),
+      rays:bg(R.fxP.rays,[F,{binding:1,resource:V.hdr},{binding:2,resource:R.lin}]), adapt:bg(R.fxP.adapt,[{binding:1,resource:V.hdr},{binding:2,resource:R.lin}]),
+      dof:bg(R.fxP.dof,[F,{binding:1,resource:V.hdr},{binding:2,resource:R.lin},{binding:3,resource:V.lin}])}; }
+  R.bgComp=d.createBindGroup({layout:R.pComp.getBindGroupLayout(0),entries:[{binding:0,resource:R.view.hdr},{binding:1,resource:R.view.mip0},{binding:2,resource:R.lin},{binding:3,resource:{buffer:R.compBuf}},
+    {binding:4,resource:R.view.ao},{binding:5,resource:R.view.rays},{binding:6,resource:R.lumView},{binding:7,resource:R.view.dof}]});
   R.needResize=false; }
 
-const sceneF=new Float32Array(596), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(16);
+const sceneF=new Float32Array(808), LV2=new Float32Array(16), LP2=new Float32Array(16), LVP2=new Float32Array(16), sceneU=new Uint32Array(sceneF.buffer), V16=new Float32Array(16), P16=new Float32Array(16), VP=new Float32Array(16), LV=new Float32Array(16), LP=new Float32Array(16), LVP=new Float32Array(16), compF=new Float32Array(32), fxF=new Float32Array(20);
 const instAll=new Float32Array(MAXI*16);
 /* cam: {pos,tgt,fov}; env: current environment; post: {exposure,bloom,flash,fade,sat,tint,vignette} */
 function renderFrame(cam,env,time,post,shadowCenter,snapCb){
+  if(typeof photoPost==='function') post=photoPost(post);
   const d=R.device; const c=R.canvas;
   if(R.needResize||Math.abs(c.width-Math.min(d.limits.maxTextureDimension2D,Math.max(1,Math.floor(c.clientWidth*R.scale))))>1) resizeTargets();
   const aspect=R.W/R.H; const fovy=(aspect<1?Math.min(cam.fov*1.35,95):cam.fov)*Math.PI/180;
@@ -1374,7 +1582,18 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let i=0;i<nL;i++){ const l=lc[i], a0=clamp(Math.floor((l[0]-l[6]-gx0)/24),0,15), a1=clamp(Math.floor((l[0]+l[6]-gx0)/24),0,15), b0=clamp(Math.floor((l[2]-l[6]-gz0)/24),0,15), b1=clamp(Math.floor((l[2]+l[6]-gz0)/24),0,15);
     for(let b=b0;b<=b1;b++) for(let a=a0;a<=a1;a++) sceneU[336+b*16+a]|=1<<i; }
   sceneF.set([nL,time,1/R.shadowSize,gz0],76); sceneF[47]=gx0;
-  sceneF.set([typeof detailLevel==='function'?detailLevel():1,env.stars||0,0,0],592);
+  const lvl=R.fx|0; setFarShadow(lvl>=2&&R.shadowSize>0&&typeof SET!=='undefined'&&SET.gfx.shadows>0);
+  /* far shadow map: ahead of the camera, 420 m wide, snapped to its texels; redrawn every frame on Ultra, every second frame on Hoch */
+  const farOn=R.shadowFar.width>1&&env.shadow>.01; R.farTick=(R.farTick|0)+1; const farDraw=farOn&&(lvl>2||!R.farValid||(R.farTick&1)===0);
+  if(farDraw){ const fl=Math.hypot(basis[6],basis[8])||1, ex2=210, fc=[cam.pos[0]+basis[6]/fl*170,0,cam.pos[2]+basis[8]/fl*170];
+    lookAt(LV2,[fc[0]+sd[0]*450,fc[1]+sd[1]*450,fc[2]+sd[2]*450],fc,Math.abs(sd[1])>.95?[0,0,1]:[0,1,0]);
+    const tx2=ex2*2/R.shadowFar.width, cv2=xform(LV2,fc[0],fc[1],fc[2]), nx2=Math.round(cv2[0]/tx2)*tx2-cv2[0], ny2=Math.round(cv2[1]/tx2)*tx2-cv2[1];
+    ortho(LP2,-ex2-nx2,ex2-nx2,-ex2-ny2,ex2-ny2,10,1000); mul(LVP2,LP2,LV2); R.farValid=true; }
+  if(!farOn) R.farValid=false;
+  sceneF.set(LVP2,596);
+  { const C=typeof contactCars!=='undefined'?contactCars:[], n=Math.min(24,C.length); sceneF.fill(0,612,808); sceneF[612]=n;
+    for(let i=0;i<n;i++){ const c=C[i], o=616+i*8; sceneF[o]=c[0]; sceneF[o+1]=c[1]; sceneF[o+2]=Math.cos(c[2]); sceneF[o+3]=Math.sin(c[2]); sceneF[o+4]=c[3]; sceneF[o+5]=c[4]; sceneF[o+6]=c[5]; } }
+  sceneF.set([typeof detailLevel==='function'?detailLevel():1,env.stars||0,lvl<2?1:lvl,farOn&&R.farValid?1:0],592);
   d.queue.writeBuffer(R.sceneBuf,0,sceneF);
   // pack instances
   let off=0; const opF=[], glF=[];
@@ -1382,23 +1601,46 @@ function renderFrame(cam,env,time,post,shadowCenter,snapCb){
   for(let m=0;m<lists.length;m++){ const L=lists[m]; glF.push(off); if(L.ngl&&off+L.ngl<=MAXI){ instAll.set(L.gl.subarray(0,L.ngl*16),off*16); off+=L.ngl; } }
   const ctF=[]; for(let m=0;m<lists.length;m++){ const L=lists[m]; ctF.push(off); if(L.nct&&off+L.nct<=MAXI){ instAll.set(L.ct.subarray(0,L.nct*16),off*16); off+=L.nct; } else L.nct=0; }
   if(off) d.queue.writeBuffer(R.instBuf,0,instAll,0,off*16);
-  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette, (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0,0,0,0]);
+  /* ---- modern effects for this frame (fx level 0 Aus .. 3 Ultra) ---- */
+  const now=performance.now(), fdt=Math.min(.5,Math.max(0,(now-(R.lastT||now))/1000)); R.lastT=now;
+  const dofK=post.dof?post.dof.k:0, dofOn=lvl>=2&&dofK>.01, aoOn=lvl>=2, needDepth=aoOn||dofOn;
+  let raysK=0, su=.5, sv=.5; if(lvl>=1&&env.shadow>.01){ const x=cam.pos[0]+sd[0]*1000, y=cam.pos[1]+sd[1]*1000, z=cam.pos[2]+sd[2]*1000;
+    const cx=VP[0]*x+VP[4]*y+VP[8]*z+VP[12], cy=VP[1]*x+VP[5]*y+VP[9]*z+VP[13], cw=VP[3]*x+VP[7]*y+VP[11]*z+VP[15];
+    if(cw>0){ su=cx/cw*.5+.5; sv=.5-cy/cw*.5; const off=Math.max(Math.abs(su-.5),Math.abs(sv-.5))-.5; const low=1-smooth(clamp((sd[1]-.1)/.45,0,1)), moon=clamp((env.stars||0)*1.5,0,1);
+      raysK=env.shadow*(1-smooth(clamp(off/.6,0,1)))*lerp(low,.3*low+.15,moon)*(post.rays===undefined?1:post.rays); } }
+  const raysOn=raysK>.01, sc0=Math.max(...env.sunCol,1e-3);
+  fxF.set([tx,ty,1.6,lvl>2?1.15:1.0, su,sv,lvl>2?32:lvl>1?24:16,.85, post.dof?post.dof.focus:10,post.dof?Math.max(2,post.dof.focus*.55):5,lvl>2?9:7,0,
+    Math.ceil(R.W/2),Math.ceil(R.H/2),lvl>2?12:8,0, env.sunCol[0]/sc0,env.sunCol[1]/sc0,env.sunCol[2]/sc0,0]); if(lvl>=1) d.queue.writeBuffer(R.fxBuf,0,fxF);
+  const gr=post.grade||{}, gS=gr.s||[1,1,1], gH=gr.h||[1,1,1], cw0=R.canvas.clientWidth*(window.devicePixelRatio||1), ratio=cw0>0?R.W/cw0:1;
+  const night=clamp((env.stars||0)*1.4,0,1);
+  compF.set([post.exposure,post.bloom,post.flash,post.fade, time,post.sat,post.grain===undefined?0.018:post.grain,0.01, post.tint[0],post.tint[1],post.tint[2],post.vignette,
+    (typeof SET==='undefined'||SET.gfx.fxaa!==false)?1:0, aoOn?1:0, raysOn?.26*raysK:0, lvl>=1?1:0,
+    gS[0],gS[1],gS[2],gr.c||0, gH[0],gH[1],gH[2],lvl>=1?clamp(.1+(1-ratio)*.5,.1,.3):0,
+    R.aeTarget||.17,.72,lerp(1.45,1.12,night),dofOn?Math.min(1,dofK):0, window.__fxDebug||0,0,0,0]);
   d.queue.writeBuffer(R.compBuf,0,compF);
   const enc=d.createCommandEncoder();
-  const drawList=(pass,glass,shadow)=>{ for(let m=0;m<lists.length;m++){ const L=lists[m]; const n=glass?L.ngl:(shadow&&CULL.on)?L.nsh:L.nop; if(!n)continue; if(shadow&&(m===MESHIDX.quad||m===MESHIDX.sphLo)) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,n,0,0,glass?glF[m]:opF[m]); } };
+  const drawList=(pass,glass,shadow,all)=>{ for(let m=0;m<lists.length;m++){ const L=lists[m]; const n=glass?L.ngl:(shadow&&CULL.on&&!all)?L.nsh:L.nop; if(!n)continue; if(shadow&&(m===MESHIDX.quad||m===MESHIDX.sphLo)) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,n,0,0,glass?glF[m]:opF[m]); } };
   // shadow
   const shOn=env.shadow>0.01; if(shOn||R.shDirty!==R.shadow){ R.shDirty=shOn?null:R.shadow; /* the shader ignores the map when shadow strength is 0: clear it once, not every frame */
   const sp=enc.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:R.shadow.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}});
   if(shOn){ sp.setPipeline(R.pShadow); sp.setBindGroup(0,R.bgShadow); drawList(sp,false,true); } sp.end(); }
+  if(farDraw){ const p=enc.beginRenderPass({colorAttachments:[],depthStencilAttachment:{view:R.shadowFar.createView(),depthLoadOp:'clear',depthStoreOp:'store',depthClearValue:1}});
+    p.setPipeline(R.pShadow2); p.setBindGroup(0,R.bgShadow); drawList(p,false,true,true); p.end(); } /* everything in view casts: the near list plus all visible instances */
   // scene
   const PP=R.pipes[R.ms];
   const pass=enc.beginRenderPass({colorAttachments:[R.ms>1?{view:TEX.msaa.createView(),resolveTarget:TEX.hdr.createView(),loadOp:'clear',storeOp:'discard',clearValue:{r:0,g:0,b:0,a:1}}:{view:TEX.hdr.createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}],
-    depthStencilAttachment:{view:TEX.depth.createView(),depthLoadOp:'clear',depthStoreOp:'discard',depthClearValue:1}});
+    depthStencilAttachment:{view:R.view.depth,depthLoadOp:'clear',depthStoreOp:needDepth?'store':'discard',depthClearValue:1}});
   pass.setPipeline(PP.scene); pass.setBindGroup(0,R.bgScene); drawList(pass,false);
   pass.setPipeline(PP.cut); for(let m=0;m<lists.length;m++){ const L=lists[m]; if(!L.nct) continue; const me=R.mesh[m]; pass.setVertexBuffer(0,me.vb); pass.setIndexBuffer(me.ib,me.fmt); pass.drawIndexed(me.n,L.nct,0,0,ctF[m]); L.nct=0; }
   pass.setPipeline(PP.sky); pass.setBindGroup(0,PP.bgSky); pass.draw(3); /* sky last: only pixels no geometry covered */
   pass.setPipeline(PP.glass); pass.setBindGroup(0,R.bgScene); drawList(pass,true);
   pass.end();
+  const fxPass=(view,pipe,bgp,load)=>{ const p=enc.beginRenderPass({colorAttachments:[{view,loadOp:load?'load':'clear',storeOp:'store',clearValue:{r:1,g:1,b:1,a:1}}]}); p.setPipeline(pipe); p.setBindGroup(0,bgp); return p; };
+  if(lvl>=1){ const k=(R.aeReset||window.__aeInstant)?1:1-Math.exp(-fdt/1.1); R.aeReset=false; const p=fxPass(R.lumView,R.fxP.adapt,R.bgFx.adapt,true); p.setBlendConstant({r:k,g:k,b:k,a:k}); p.draw(3); p.end(); }
+  if(needDepth){ const p=fxPass(R.view.lin,R.fxP['lin'+(R.ms>1?4:1)],R.bgFx.lin); p.draw(3); p.end(); }
+  if(aoOn){ let p=fxPass(R.view.aoR,R.fxP.ao,R.bgFx.ao); p.draw(3); p.end(); p=fxPass(R.view.ao,R.fxP.blur,R.bgFx.blur); p.draw(3); p.end(); }
+  if(raysOn){ const p=fxPass(R.view.rays,R.fxP.rays,R.bgFx.rays); p.draw(3); p.end(); }
+  if(dofOn){ const p=fxPass(R.view.dof,R.fxP.dof,R.bgFx.dof); p.draw(3); p.end(); }
   for(let i=0;i<TEX.mips.length;i++){ const p=enc.beginRenderPass({colorAttachments:[{view:TEX.mips[i].createView(),loadOp:'clear',storeOp:'store',clearValue:{r:0,g:0,b:0,a:1}}]}); p.setPipeline(R.pDown); p.setBindGroup(0,R.down[i]); p.draw(3); p.end(); }
   for(const u of R.up){ const p=enc.beginRenderPass({colorAttachments:[{view:u.dst.createView(),loadOp:'load',storeOp:'store'}]}); p.setPipeline(R.pUp); p.setBindGroup(0,u.bg); p.draw(3); p.end(); }
   const cur=R.ctx.getCurrentTexture();
@@ -1605,7 +1847,7 @@ function rotBoxCol(b){ const hu=b.su/2, hv=b.sv/2, C=[[-hu,-hv],[hu,-hv],[hu,hv]
   let z0=1e9,z1=-1e9; for(const c of C){ z0=Math.min(z0,c[1]); z1=Math.max(z1,c[1]); } const step=2.2;
   for(let z=z0;z<z1;z+=step){ const za=z, zb=Math.min(z1,z+step); let x0=1e9,x1=-1e9;
     for(let i=0;i<4;i++){ const a=C[i], c=C[(i+1)%4]; for(const zz of [za,zb]){ if((a[1]-zz)*(c[1]-zz)<=0&&a[1]!==c[1]){ const t=(zz-a[1])/(c[1]-a[1]); const x=a[0]+(c[0]-a[0])*t; x0=Math.min(x0,x); x1=Math.max(x1,x); } } if(a[1]>=za&&a[1]<=zb){ x0=Math.min(x0,a[0]); x1=Math.max(x1,a[0]); } }
-    if(x1>x0) addCol(x0+.15,za,x1-.15,zb); } }
+    if(x1>x0) addCol(x0+.15,za,x1-.15,zb,'bld'); } } /* tagged: the chase camera also keeps out of these thin strips */
 function genAltstadt(env){ const D=typeof OSM_ALTSTADT!=='undefined'?OSM_ALTSTADT:null; if(!D) return;
   const cx=(AZ.x0+AZ.x1)/2, cz=(AZ.z0+AZ.z1)/2;
   S('box',cx,0,cz,AZ.x1-AZ.x0,.1,AZ.z1-AZ.z0,MAT.PAVER+.5,[.46,.43,.39]); mapItems.push({kind:'plaza2',x0:AZ.x0,z0:AZ.z0,x1:AZ.x1,z1:AZ.z1});
@@ -1853,7 +2095,7 @@ function cathedral(x,z){ const w=20,d=36; S('box',x,9,z,w,18,d,MAT.FACADE+.6,[.7
 function bar(x,z){ // "Le Pont Violet", the purple and blue lit house from the comic
   S('box',x,7,z,14,14,12,MAT.FACADE+.6,[.6,.55,.6],1); S('gable',x,14,z,14.3,5,12.3,MAT.STONE,[.12,.12,.14],0,Math.PI/2); addCol(x-7,z-6,x+7,z+6);
   S('quad',x,4.2,z+6.08,6,1.5,1,MAT.DECAL,[1,1,1],3,0,0,0,SLOT.BAR);
-  for(const [dx,c] of [[-4,[.7,.15,1]],[4,[.25,.35,1]]]){ const o=S('box',x+dx,.3,z+7.5,.3,.3,.3,MAT.EMI,c,3); lightAt(o,x+dx,1,z+8,c,320,20); }
+  for(const [dx,c] of [[-4,[.7,.15,1]],[4,[.25,.35,1]]]){ const o=S('box',x+dx,.3,z+7.5,.3,.3,.3,MAT.EMI,c,3); lightAt(o,x+dx,1,z+8,c,120,13); } /* bright enough for the pavement and the door, without turning the whole house lilac */
   for(const dx of [-3,0,3]){ S('cylY',x+dx,.5,z+9,.5,1,.5,MAT.STD+.4,[.1,.1,.1],.8); } }
 function belvalPlaza(x0,z0,x1,z1){ const x=(x0+x1)/2, z=(z0+z1)/2;
   S('box',(x0+x1)/2,.06,(z0+z1)/2,x1-x0,.12,z1-z0,MAT.PAVER+.5,[.45,.42,.38]); mapRect('block',x0,z0,x1,z1);
@@ -2687,13 +2929,13 @@ Audio_.ownLoad();
 const $=id=>document.getElementById(id);
 // ---------- time of day (natural light keyframes, linear HDR) ----------
 const ENV_K={
- night:{sunCol:[.16,.2,.32],shadow:.55,skyTop:[.006,.009,.03],skyHor:[.045,.042,.09],skyGround:[.01,.01,.015],ambTop:[.028,.032,.06],ambBot:[.012,.01,.016],fog:.0016,stars:1,clouds:.35,sunSize:.0008,windows:1.0,wet:.45,exposure:1.55,sat:1.08,tint:[.97,.98,1.04],lamps:1},
- blue:{sunCol:[.5,.3,.35],shadow:.3,skyTop:[.02,.04,.12],skyHor:[.3,.18,.25],skyGround:[.03,.03,.05],ambTop:[.06,.07,.13],ambBot:[.03,.025,.035],fog:.0017,stars:.6,clouds:.4,sunSize:0,windows:1.0,wet:.3,exposure:1.35,sat:1.1,tint:[1,.98,1.02],lamps:1},
- dawn:{sunCol:[2.6,1.3,.7],shadow:.8,skyTop:[.08,.14,.32],skyHor:[.95,.55,.42],skyGround:[.06,.05,.05],ambTop:[.15,.17,.26],ambBot:[.08,.06,.06],fog:.0018,stars:.15,clouds:.5,sunSize:.004,windows:.6,wet:.3,exposure:1.0,sat:1.06,tint:[1.02,.99,.97],lamps:.7},
- morning:{sunCol:[4.8,4.1,3.3],shadow:.85,skyTop:[.035,.16,.62],skyHor:[.5,.66,.9],skyGround:[.1,.1,.1],ambTop:[.48,.6,.86],ambBot:[.3,.26,.2],fog:.0009,stars:0,clouds:.3,sunSize:.003,windows:.05,wet:.05,exposure:.95,sat:1.04,tint:[1,1,1],lamps:0},
- noon:{sunCol:[5.4,5.0,4.4],shadow:.7,skyTop:[.03,.15,.66],skyHor:[.46,.66,.94],skyGround:[.1,.1,.1],ambTop:[.55,.68,.95],ambBot:[.32,.28,.22],fog:.0008,stars:0,clouds:.3,sunSize:.003,windows:.03,wet:.03,exposure:1.0,sat:1.04,tint:[1,1,1],lamps:0},
- afternoon:{sunCol:[4.8,3.7,2.6],shadow:.85,skyTop:[.06,.18,.52],skyHor:[.7,.64,.62],skyGround:[.1,.09,.09],ambTop:[.46,.52,.74],ambBot:[.3,.23,.16],fog:.001,stars:0,clouds:.36,sunSize:.0035,windows:.1,wet:.05,exposure:.95,sat:1.05,tint:[1.02,1,.97],lamps:0},
- dusk:{sunCol:[3.4,1.65,.8],shadow:.9,skyTop:[.07,.13,.32],skyHor:[1.0,.5,.28],skyGround:[.06,.05,.05],ambTop:[.2,.22,.32],ambBot:[.09,.065,.05],fog:.0018,stars:.15,clouds:.55,sunSize:.004,windows:.75,wet:.1,exposure:.95,sat:1.05,tint:[1.02,.99,.96],lamps:.8}
+ night:{sunCol:[.16,.2,.32],shadow:.55,skyTop:[.006,.009,.03],skyHor:[.045,.042,.09],skyGround:[.01,.01,.015],ambTop:[.028,.032,.06],ambBot:[.012,.01,.016],fog:.0016,stars:1,clouds:.35,sunSize:.0008,windows:1.0,wet:.45,exposure:1.35,sat:1.08,tint:[.97,.98,1.04],lamps:1,gS:[0.93,0.97,1.08],gH:[1.07,1.0,0.89],gC:0.12},
+ blue:{sunCol:[.5,.3,.35],shadow:.3,skyTop:[.02,.04,.12],skyHor:[.3,.18,.25],skyGround:[.03,.03,.05],ambTop:[.06,.07,.13],ambBot:[.03,.025,.035],fog:.0017,stars:.6,clouds:.4,sunSize:0,windows:1.0,wet:.3,exposure:1.35,sat:1.1,tint:[1,.98,1.02],lamps:1,gS:[0.94,0.96,1.09],gH:[1.05,0.98,0.95],gC:0.1},
+ dawn:{sunCol:[2.6,1.3,.7],shadow:.8,skyTop:[.08,.14,.32],skyHor:[.95,.55,.42],skyGround:[.06,.05,.05],ambTop:[.15,.17,.26],ambBot:[.08,.06,.06],fog:.0018,stars:.15,clouds:.5,sunSize:.004,windows:.6,wet:.3,exposure:1.0,sat:1.06,tint:[1.02,.99,.97],lamps:.7,gS:[0.97,0.95,1.05],gH:[1.07,1.0,0.91],gC:0.07},
+ morning:{sunCol:[4.8,4.1,3.3],shadow:.85,skyTop:[.035,.16,.62],skyHor:[.5,.66,.9],skyGround:[.1,.1,.1],ambTop:[.42,.52,.76],ambBot:[.28,.24,.19],fog:.0009,stars:0,clouds:.3,sunSize:.003,windows:.05,wet:.05,exposure:.95,sat:1.04,tint:[1,1,1],lamps:0,gS:[0.98,1.0,1.03],gH:[1.03,1.01,0.97],gC:0.08},
+ noon:{sunCol:[5.4,5.0,4.4],shadow:.8,skyTop:[.03,.15,.66],skyHor:[.46,.66,.94],skyGround:[.1,.1,.1],ambTop:[.45,.56,.8],ambBot:[.3,.26,.2],fog:.0008,stars:0,clouds:.3,sunSize:.003,windows:.03,wet:.03,exposure:1.0,sat:1.04,tint:[1,1,1],lamps:0,gS:[0.99,1.0,1.02],gH:[1.01,1.0,0.99],gC:0.1},
+ afternoon:{sunCol:[4.8,3.7,2.6],shadow:.85,skyTop:[.06,.18,.52],skyHor:[.7,.64,.62],skyGround:[.1,.09,.09],ambTop:[.46,.52,.74],ambBot:[.3,.23,.16],fog:.001,stars:0,clouds:.36,sunSize:.0035,windows:.1,wet:.05,exposure:.95,sat:1.05,tint:[1.02,1,.97],lamps:0,gS:[0.97,0.99,1.04],gH:[1.05,1.01,0.94],gC:0.1},
+ dusk:{sunCol:[3.4,1.65,.8],shadow:.9,skyTop:[.07,.13,.32],skyHor:[1.0,.5,.28],skyGround:[.06,.05,.05],ambTop:[.2,.22,.32],ambBot:[.09,.065,.05],fog:.0018,stars:.15,clouds:.55,sunSize:.004,windows:.75,wet:.1,exposure:.95,sat:1.05,tint:[1.02,.99,.96],lamps:.8,gS:[0.94,0.96,1.07],gH:[1.08,0.99,0.87],gC:0.12}
 };
 const KEYS=[[0,'night'],[5.0,'night'],[6.1,'dawn'],[8,'morning'],[12.5,'noon'],[16.5,'afternoon'],[18.7,'dusk'],[19.9,'blue'],[21,'night'],[24,'night']];
 const envCur=JSON.parse(JSON.stringify(ENV_K.dusk)); envCur.sunDir=[-1,.1,.3]; envCur.rain=0;
@@ -2984,7 +3226,7 @@ function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getCon
   g.save(); g.translate(pq[0],pq[1]); g.rotate(-yawW(pl.x,pl.z,pl.h)); g.fillStyle='#ff6f91'; g.beginPath(); g.moveTo(0,-9); g.lineTo(-6,7); g.lineTo(6,7); g.closePath(); g.fill(); g.restore(); }
 
 // ---------- frame ----------
-const cam={pos:[0,3,8],tgt:[0,1,-10],fov:58}; const _camCols=[];
+const cam={pos:[0,3,8],tgt:[0,1,-10],fov:58}; const _camCols=[]; const contactCars=[];
 function drawStatic(o,t,lampK,lights,lod){ let y=o.y; if(o.bob!==undefined) y+=Math.sin(t*.8+o.bob)*.4; let p=o.p;
   if(o.mat===MAT.EMI&&o.L&&o.bob===undefined) p*=Math.max(.06,lampK);
   if(o===LM.lichtTop) p=LM.lit?18:.25;
@@ -3011,7 +3253,7 @@ function buildFrame(){
   if(G.camMode==='chase'){ const ch=V.cam[0]*SET.ctl.camHeight, cd=V.cam[1]*SET.ctl.camDist; const bk0=G.boostK||0, back=cd+Math.abs(pl.v)*.05+1.4*bk0; const sx=Math.sin(G.camYaw), sz=Math.cos(G.camYaw);
     // keep the camera out of buildings: march from the car towards the wanted position
     let tHit=1; for(let k=1;k<=14;k++){ const tt=k/14; const px=pl.x+sx*back*tt, pz=pl.z+sz*back*tt; colsNear(px,pz,_camCols);
-      let inside=false; for(const b of _camCols){ if(Math.min(b.x1-b.x0,b.z1-b.z0)>3&&px>b.x0-.5&&px<b.x1+.5&&pz>b.z0-.5&&pz<b.z1+.5){ inside=true; break; } } if(inside){ tHit=Math.max(.22,tt-.1); break; } }
+      let inside=false; for(const b of _camCols){ if((Math.min(b.x1-b.x0,b.z1-b.z0)>3||b.tag==='bld')&&px>b.x0-.5&&px<b.x1+.5&&pz>b.z0-.5&&pz<b.z1+.5){ inside=true; break; } } if(inside){ tHit=Math.max(.22,tt-.1); break; } }
     G.camK=tHit<(G.camK||1)?tHit:lerp(G.camK||1,tHit,.04);
     const bk=back*G.camK; cam.pos=[pl.x+sx*bk+rr(-sh,sh),ch*lerp(1.25,1,G.camK)+Math.abs(pl.v)*.012+rr(-sh,sh),pl.z+sz*bk]; G.look=lerp(G.look||0,(pl.steer||0)*Math.min(1,Math.abs(pl.v)/15)*5,.05); const lc=Math.cos(G.camYaw); /* the view leans a little into the bend you are steering through */
     cam.tgt=[pl.x-sx*14+lc*G.look,1.2,pl.z-sz*14-sx*G.look]; cam.fov=lerp(cam.fov,56+SET.gfx.fov+12*bk0+6*(G.driftKick||0)+Math.abs(pl.v)*.16,.1);
@@ -3020,6 +3262,7 @@ function buildFrame(){
       const hb=Math.sin(G.time*11)*.0035*Math.min(1,Math.abs(pl.v)/12)+rr(-sh,sh)*.5; const look=(pl.steer||0)*7;
       cam.pos=[pl.x+E[0]*c+E[2]*s,E[1]+hb,pl.z-E[0]*s+E[2]*c]; cam.tgt=[cam.pos[0]-s*30+c*look,E[1]-.9-(pl.pitch||0)*20,cam.pos[2]-c*30-s*look]; cam.fov=lerp(cam.fov,(G.view===1?70:74)+SET.gfx.fov+(G.boostT>0?9:0)+Math.abs(pl.v)*.12,.1); } }
   else if(G.camMode==='quiet'&&G.quiet) quietCam(cam,pl);
+  else if(G.camMode==='photo'&&G.photo) photoCam(cam,pl);
   else if(G.camMode==='orbit'){ const a=G.time*.1; cam.pos=[pl.x+Math.sin(a)*10,2.6,pl.z+Math.cos(a)*10]; cam.tgt=[pl.x,1.1,pl.z]; cam.fov=50; }
   else if(G.camMode==='standing'){ const s=G.standAt, a=Math.sin(G.time*.15)*.35; cam.pos=[s.x+Math.sin(a)*6.5,1.4,s.z-Math.cos(a)*6.5]; cam.tgt=[s.x,3.0,s.z]; cam.fov=58; }
   else { const f=G.finalePos||{x:pl.x,z:pl.z}; const L=LM.licht;
@@ -3028,6 +3271,9 @@ function buildFrame(){
   /* switching between driving and a conversation glides instead of cutting: the camera eases from where it was for about a second */
   if(G.camModeLast!==G.camMode){ const r=G.camRaw; if(G.camModeLast&&r&&Math.hypot(r.pos[0]-cam.pos[0],r.pos[2]-cam.pos[2])<60) G.camFrom={pos:r.pos.slice(),tgt:r.tgt.slice(),fov:r.fov,t:0}; else G.camFrom=null; G.camModeLast=G.camMode; }
   if(G.camFrom){ const F=G.camFrom; F.t+=1/60; const k=smooth(clamp(F.t/1.1,0,1)); for(let i=0;i<3;i++){ cam.pos[i]=lerp(F.pos[i],cam.pos[i],k); cam.tgt[i]=lerp(F.tgt[i],cam.tgt[i],k); } cam.fov=lerp(F.fov,cam.fov,k); if(k>=1) G.camFrom=null; }
+  /* film moments (conversation, quiet viewpoint, standing, finale) get a shallow depth of field on what the camera looks at; it eases in with the camera glide */
+  { const cine=G.camMode!=='chase'&&G.camMode!=='dark', D=G.dof||(G.dof={focus:10,k:0}); D.k=lerp(D.k,cine?1:0,cine?.04:.12); if(D.k<.005) D.k=0;
+    D.focus=lerp(D.focus,Math.hypot(cam.tgt[0]-cam.pos[0],cam.tgt[1]-cam.pos[1],cam.tgt[2]-cam.pos[2]),D.k>0?.2:1); }
   G.camRaw={pos:cam.pos.slice(),tgt:cam.tgt.slice(),fov:cam.fov};
   WARP(cam.pos[0],cam.pos[2]); const ccx=WP.x, ccz=WP.z; WARP(cam.tgt[0],cam.tgt[2]); const wtx=WP.x, wtz=WP.z; // the static world is stored bent, so cull it with the bent camera
   const RAD=SET.gfx.viewDist, RS=Math.min(125,RAD*.4), gx=Math.floor(ccx/CELL), gz=Math.floor(ccz/CELL), nR=Math.ceil(RAD/CELL);
@@ -3053,6 +3299,12 @@ function buildFrame(){
   drawCar(pl,PEOPLE_SUP,lightsOn);
   if(G.spitT>0){ G.spitT-=1/60; const c2=Math.cos(pl.h), s2=Math.sin(pl.h); const lp=G.spitP||1; Lt(pl.x+1.9*s2,1.2,pl.z+1.9*c2,60*lp,26*lp,6*lp,5+2*lp); }
   if(G.parked) drawCar(G.parked,G.state==='drive'?null:VAL_SUP,false);
+  /* cars that get a soft contact shadow (see carAO in shaders.js): the player, then the nearest parked and moving cars */
+  { const C=contactCars; C.length=0; const fx0=cam.tgt[0], fz0=cam.tgt[2], V0=VEH[pl.car]||VEH.kompakt; C.push([pl.x,pl.z,pl.h,V0.half[0],V0.half[1],.7]);
+    if(G.parked){ const Vp=VEH[G.parked.car]||VEH.kompakt; C.push([G.parked.x,G.parked.z,G.parked.h,Vp.half[0],Vp.half[1],.7]); }
+    const cand=[]; for(const k of PARKCARS){ const d=Math.hypot(k.x-fx0,k.z-fz0); if(d<110){ const Vk=VEH[k.car]||VEH.kompakt; cand.push([k.x,k.z,k.h,Vk.half[0],Vk.half[1],.65,d]); } }
+    for(const t of TRAFFIC){ const d=Math.hypot(t.x-fx0,t.z-fz0); if(d<110) cand.push([t.x,t.z,t.h,.92,2.2,.65,d]); }
+    cand.sort((a,b)=>a[6]-b[6]); for(const c of cand){ if(C.length>=24) break; C.push(c); } }
   { let near=null, nd=6.5; for(const k of PARKCARS){ const d=Math.hypot(k.x-pl.x,k.z-pl.z); if(d>170) continue; if(d<nd){ nd=d; near=k; } drawParts(carParts(k,d>42),k.x,0,k.z,k.h,{headOn:false}); }
     // a soft glow under the car you could take, and a one-time hint
     if(near&&G.state==='drive'&&Math.abs(pl.v)<3){ { const fx2=-Math.sin(near.h), fz2=-Math.cos(near.h), Ln=VEH[near.car].half[1]+.5; for(const e of [-1,1]) P(MESHIDX.sph,near.x+fx2*Ln*e,.35,near.z+fz2*Ln*e,0,.22,.22,.22,MAT.EMI,1,.78,.35,3+2*Math.sin(t*5)); } if(G.nearCar!==near){ G.nearCar=near; toast(isTouch?'Auto nehmen: ⇄ antippen':'Auto nehmen: Taste '+String(SET.ctl.keys.swap).toUpperCase()); } } else if(!near) G.nearCar=null; }
@@ -3093,7 +3345,7 @@ function frame(now){
   // The simulation always runs in real time: a slow frame is caught up in several small steps instead of slowing the game down.
   if(G.state!=='pause'&&G.state!=='map'){ const simT=Math.min(dtRaw,.5), n=Math.min(16,Math.max(1,Math.ceil(simT*30),Math.ceil(simT*Math.abs(G.player?G.player.v:0)/1.0))); try{ for(let i=0;i<n;i++) update(simT/n); }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); } }
   try{ buildFrame(); const pl=G.player||{x:0,z:0}; const dark=G.camMode==='dark';
-    renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),window.__snapReq||null);
+    renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0,grade:{s:envCur.gS,h:envCur.gH,c:envCur.gC},dof:G.dof},shadowCtr(pl),window.__snapReq||null);
     window.__snapReq=null; }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); }
   // safety net: never an empty picture. Title state without its screen, or a conversation without its text box, puts the UI back.
   if(G.state==='title'&&$('title').hidden&&$('optO').hidden){ $('title').hidden=false; } else if(G.state==='talk'&&UI.dialog.hidden&&dlg.cur&&G.camMode==='orbit'){ UI.dialog.hidden=false; }
@@ -3113,15 +3365,17 @@ let gpuLost=false;
 let rescueN=0;
 function rescueStep(avg){ const g=SET.gfx, floor=Math.min(.75,R.maxScale); let what=''; // never coarser than three quarters of a screen point per pixel, except in an emergency
   if(avg>.2&&(g.msaa||g.shadows>0||g.viewDist>300||R.scale>floor+.01)){ // far too slow (under 5 pictures per second): everything down at once
-    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.detail=0; g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
+    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.detail=0; g.fx=0; g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
     toast('Grafik stark reduziert, damit das Spiel auf diesem Gerät läuft'); return; }
   if(R.scale>floor+.01){ R.scale=Math.max(floor,R.scale*(avg>.09?.55:.72)); R.needResize=true; what='Auflösung'; }
+  else if(fxLevel()>1){ g.fx=1; what='Lichteffekte'; }
   else if(g.msaa){ g.msaa=false; what='Kantenglättung'; }
   else if(g.shadows>1024){ g.shadows=1024; what='Schatten'; }
   else if(detailLevel()>1){ g.detail=1; what='Details'; }
   else if(g.viewDist>300||g.traffic>6){ g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); what='Sichtweite'; }
   else if(g.shadows>0){ g.shadows=0; what='Schatten'; }
   else if(detailLevel()>0){ g.detail=0; what='Details'; }
+  else if(fxLevel()>0){ g.fx=0; what='Lichteffekte'; }
   else if(g.bloom>0||g.grain){ g.bloom=0; g.grain=false; g.vignette=false; what='Effekte'; }
   else if(avg>.1&&R.scale>.3){ R.scale=Math.max(.3,R.scale*.7); R.needResize=true; return; } // last resort: a coarse picture beats a frozen one
   else return;
@@ -3133,7 +3387,7 @@ function onDeviceLost(info){ gpuLost=true; try{ autosave(); }catch(e){} $('errTe
 function shadowCtr(pl){ WARP(pl.x-Math.sin(G.camYaw)*14,pl.z-Math.cos(G.camYaw)*14); return [WP.x,0,WP.z]; }
 /* test hook: render exactly one frame and wait until the GPU has finished it */
 async function renderNow(snapCb){ buildFrame(); const pl=G.player||{x:0,z:0}; const dark=G.camMode==='dark';
-  renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),snapCb||null);
+  renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0,grade:{s:envCur.gS,h:envCur.gH,c:envCur.gC},dof:G.dof},shadowCtr(pl),snapCb||null);
   await R.device.queue.onSubmittedWorkDone(); }
 
 /* ===== Side quests, rewards, learning by playing =====
@@ -3344,16 +3598,71 @@ function drawLife(t,E,pl){ const dl=detailLevel(); if(!dl) return;
         for(const s of [-1,1]){ const wx=bx+rxv*s*.3*Math.cos(flap), wz=bz+rzv*s*.3*Math.cos(flap), wy=by+.3*Math.sin(flap);
           P(MESHIDX.box,wx,wy,wz,hd,.6*vis,.025,.2,MAT.STD+.8,col,col,col+.01,0,0,s*flap); } } } } }
 
+/* ===== Fotomodus: stop the world, walk the camera around the car, pick a look, save the picture =====
+   Key F (or the button in the pause menu). Arrows / WASD or dragging turn the camera, Q/E or the mouse wheel zoom,
+   T switches the look, the slider sets the time of day, Space / Enter saves a PNG, F or Esc goes back to driving.
+   The time of day is put back on leaving, so the story clock is not touched. */
+const PHOTO_LOOKS=[
+  {name:'Natürlich'},
+  {name:'Warm',tint:[1.08,1.0,.88],sat:1.08,c:.06},
+  {name:'Kühl',tint:[.9,.98,1.1],sat:.95,c:.04},
+  {name:'Film',tint:[1.04,1.0,.92],sat:.82,c:.2,grain:.035,vig:.85},
+  {name:'Schwarzweiß',sat:0,c:.22,grain:.03,vig:.7}];
+function photoAllowed(){ return !!G.player&&(G.state==='drive'||G.state==='pause')&&UI.dialog.hidden; }
+function enterPhoto(){ if(!photoAllowed()) return; const pl=G.player;
+  if(G.state==='pause'){ $('pauseO').hidden=true; }
+  G.photo={yaw:G.camYaw+.5,pitch:.18,dist:9,look:G.photo?G.photo.look:0,hour:G.hour,mode:G.camMode,view:G.view,state:'drive'};
+  pl.v=0; G.state='photo'; G.camMode='photo'; G.view=0; Audio_.setEngine(0,false); UI.bark.classList.remove('show');
+  document.body.classList.add('photo-mode'); $('photoUI').hidden=false; $('phHour').value=G.hour.toFixed(2); photoLabels(); }
+function exitPhoto(){ const P=G.photo; if(!P||G.state!=='photo') return; G.hour=P.hour; envAt(G.hour,envCur); G.camMode=P.mode==='photo'?'chase':P.mode; G.view=P.view;
+  G.state='drive'; document.body.classList.remove('photo-mode'); $('photoUI').hidden=true; Audio_.resume(); }
+function photoLabels(){ const P=G.photo; if(!P) return; $('phLook').textContent='Stil: '+PHOTO_LOOKS[P.look].name; const h=Math.floor(G.hour), m=Math.floor((G.hour-h)*60); $('phHourT').textContent=String(h).padStart(2,'0')+':'+String(m).padStart(2,'0'); }
+function photoLook(){ const P=G.photo; if(!P) return; P.look=(P.look+1)%PHOTO_LOOKS.length; photoLabels(); }
+/* camera: an orbit around the car that never goes below the road or into a house (same test as the chase camera) */
+function photoCam(cam,pl){ const P=G.photo; const dt=1/60, k=keys, K=SET.ctl.keys;
+  if(k[K.left]||k['arrowleft']) P.yaw+=dt*1.2; if(k[K.right]||k['arrowright']) P.yaw-=dt*1.2;
+  if(k[K.up]||k['arrowup']) P.pitch=Math.min(1.2,P.pitch+dt*.7); if(k[K.down]||k['arrowdown']) P.pitch=Math.max(-.05,P.pitch-dt*.7);
+  if(k['q']) P.dist=Math.min(26,P.dist*(1+dt*1.2)); if(k['e']) P.dist=Math.max(3.2,P.dist*(1-dt*1.2));
+  const tx=pl.x, ty=1.0, tz=pl.z, cp=Math.cos(P.pitch); let d=P.dist;
+  for(let s=1;s<=16;s++){ const t=s/16, px=tx+Math.sin(P.yaw)*cp*d*t, pz=tz+Math.cos(P.yaw)*cp*d*t; colsNear(px,pz,_camCols); let hit=false;
+    for(const b of _camCols){ if((Math.min(b.x1-b.x0,b.z1-b.z0)>3||b.tag==='bld')&&px>b.x0-.4&&px<b.x1+.4&&pz>b.z0-.4&&pz<b.z1+.4){ hit=true; break; } } if(hit){ d=Math.max(2.6,d*(t-.08)); break; } }
+  cam.pos=[tx+Math.sin(P.yaw)*cp*d,Math.max(.35,ty+Math.sin(P.pitch)*d),tz+Math.cos(P.yaw)*cp*d]; cam.tgt=[tx,ty,tz]; cam.fov=lerp(cam.fov,50+SET.gfx.fov,.2); }
+/* the chosen look changes the final grade only (renderFrame calls this when it exists) */
+function photoPost(post){ if(G.state!=='photo'||!G.photo) return post; const L=PHOTO_LOOKS[G.photo.look]; if(!L.tint&&L.sat===undefined) return post;
+  const o=Object.assign({},post); if(L.tint) o.tint=post.tint.map((v,i)=>v*L.tint[i]); if(L.sat!==undefined) o.sat=L.sat; if(L.grain) o.grain=L.grain; if(L.vig) o.vignette=L.vig;
+  o.grade=Object.assign({},post.grade||{}); o.grade.c=(o.grade.c||0)+(L.c||0); return o; }
+/* save: the real rendered frame at full render resolution, as PNG */
+function savePhoto(){ if(G.state!=='photo') return; const ui=$('photoUI'); try{ renderNow(d=>{ try{ const cv=document.createElement('canvas'); cv.width=d.w; cv.height=d.h; const cx=cv.getContext('2d'); const im=cx.createImageData(d.w,d.h); const bgra=/^bgra/.test(d.fmt||'');
+    for(let y=0;y<d.h;y++){ const ro=y*d.bpr, wo=y*d.w*4; for(let x=0;x<d.w;x++){ const i=ro+x*4, o=wo+x*4; im.data[o]=d.data[i+(bgra?2:0)]; im.data[o+1]=d.data[i+1]; im.data[o+2]=d.data[i+(bgra?0:2)]; im.data[o+3]=255; } }
+    cx.putImageData(im,0,0); const t=new Date(), p=n=>String(n).padStart(2,'0'), name='Lichter-der-Reise-'+t.getFullYear()+p(t.getMonth()+1)+p(t.getDate())+'-'+p(t.getHours())+p(t.getMinutes())+p(t.getSeconds())+'.png';
+    cv.toBlob(b=>{ if(!b) return; const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download=name; document.body.appendChild(a); a.click(); setTimeout(()=>{ URL.revokeObjectURL(a.href); a.remove(); },4000); toast('📷 Foto gespeichert: '+name); },'image/png');
+    ui.classList.add('flash'); setTimeout(()=>ui.classList.remove('flash'),350); }catch(e){ console.warn('photo',e); } }); }catch(e){ console.warn('photo',e); } }
+function initPhotoMode(){ const ui=$('photoUI'); if(!ui) return;
+  $('phLook').onclick=photoLook; $('phSave').onclick=savePhoto; $('phBack').onclick=exitPhoto; $('btnPhoto').onclick=enterPhoto;
+  $('phHour').addEventListener('input',e=>{ G.hour=+e.target.value; envAt(G.hour,envCur); if(!SET.gfx.shadows) envCur.shadow=0; photoLabels(); });
+  /* drag on the picture to turn the camera, wheel to zoom (mouse and touch) */
+  const cv=$('gfx'); let drag=null;
+  cv.addEventListener('pointerdown',e=>{ if(G.state!=='photo') return; drag={x:e.clientX,y:e.clientY,id:e.pointerId}; try{ cv.setPointerCapture(e.pointerId); }catch(_){} });
+  cv.addEventListener('pointermove',e=>{ if(!drag||drag.id!==e.pointerId||!G.photo) return; G.photo.yaw-=(e.clientX-drag.x)*.006; G.photo.pitch=clamp(G.photo.pitch+(e.clientY-drag.y)*.004,-.05,1.2); drag.x=e.clientX; drag.y=e.clientY; });
+  const up=()=>{ drag=null; }; cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
+  cv.addEventListener('wheel',e=>{ if(G.state!=='photo'||!G.photo) return; e.preventDefault(); G.photo.dist=clamp(G.photo.dist*(1+Math.sign(e.deltaY)*.08),3.2,26); },{passive:false});
+  addEventListener('keydown',e=>{ const k=(e.key||'').toLowerCase(); if(!$('optO').hidden||e.repeat) return;
+    if(G.state==='photo'){ if(k==='f'||k==='escape'){ e.stopImmediatePropagation(); exitPhoto(); } else if(k===' '||k==='enter'){ e.preventDefault(); e.stopImmediatePropagation(); savePhoto(); } else if(k==='t'){ photoLook(); } return; }
+    if(k==='f'&&!actionOfKey(k)&&photoAllowed()) enterPhoto(); },true); }
+
 /* ===== Settings, key bindings, save games, options menu ===== */
 const PRESETS={
- niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8,detail:0},
- mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12,detail:1},
+ niedrig:{scale:.6,shadows:0,msaa:false,viewDist:340,bloom:.6,traffic:8,detail:0,fx:0},
+ mittel:{scale:.85,shadows:1024,msaa:false,viewDist:450,bloom:1,traffic:12,detail:1,fx:1},
  /* Galaxy S21 FE class (Adreno 660 / Mali-G78, DPR 2.6-3): scale is a fraction of the NATIVE panel resolution here (dprCap lifts the 1.5 clamp) */
- handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12,detail:1},
- hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16,detail:2},
- ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22,detail:2}};
+ handy:{scale:.6,dprCap:3,minScale:.45,adaptive:true,fpsCap:60,shadows:2048,msaa:true,viewDist:500,bloom:1,traffic:12,detail:1,fx:1},
+ hoch:{scale:1.0,shadows:2048,msaa:true,viewDist:560,bloom:1,traffic:16,detail:2,fx:2},
+ ultra:{scale:1.5,shadows:4096,msaa:true,viewDist:720,bloom:1.15,traffic:22,detail:2,fx:3}};
 /* Detail level for flowers, grass, roadside posts, fireflies, birds and the finer sky layers: 0 off, 1 normal, 2 rich.
    Older saved settings have no value yet: then the preset decides. */
+/* Light effects: 0 off; 1 sun rays, eye adaptation, sharpening (cheap, also on older cards and phones); 2 + ambient occlusion,
+   soft round shadow edges, depth of field in film moments; 3 + contact-hardening shadows and more samples. Older saves: the preset decides. */
+function fxLevel(){ const g=SET.gfx; if(g.fx!==undefined&&g.fx!==null) return g.fx|0; const p=PRESETS[g.preset]; return p&&p.fx!==undefined?p.fx:1; }
 function detailLevel(){ const g=SET.gfx; if(g.detail!==undefined&&g.detail!==null) return g.detail|0; const p=PRESETS[g.preset]; return p&&p.detail!==undefined?p.detail:1; }
 const DEFAULTS={
  gfx:{preset:'hoch',scale:1.0,adaptive:true,shadows:2048,msaa:true,viewDist:560,bloom:1,exposure:0,fov:0,vignette:true,grain:true,traffic:16,fps:false,fxaa:true},
@@ -3389,7 +3698,7 @@ function keyName(k){ return k===' '?'Leertaste':k==='arrowup'?'↑':k==='arrowdo
 function applySettings(){
   const g=SET.gfx;
   if(R.ok){ R.maxScale=g.scale*Math.min(window.devicePixelRatio||1,g.dprCap||1.5); if(!g.adaptive) R.scale=R.maxScale; else R.scale=Math.min(R.scale||R.maxScale,R.maxScale); R.needResize=true;
-    if(g.shadows) setShadowSize(g.shadows); setMSAA(g.msaa); }
+    if(g.shadows) setShadowSize(g.shadows); setMSAA(g.msaa); R.fx=fxLevel(); }
   Audio_.vol={master:SET.snd.master,music:SET.snd.music,engine:SET.snd.engine,fx:SET.snd.fx,amb:SET.snd.amb}; Audio_.muted=SET.snd.mute; Audio_.applyVolumes();
   const mb=$('btnMute'); if(mb) mb.textContent=SET.snd.mute?'✕':'♪';
   document.documentElement.style.setProperty('--touch',SET.ctl.touchSize);
@@ -3429,6 +3738,7 @@ function renderOptions(){ document.querySelectorAll('#optTabs button').forEach(b
     h+=row('Schatten',select('o_shadows',[[0,'Aus'],[1024,'Niedrig (1024)'],[2048,'Hoch (2048)'],[4096,'Ultra (4096)']],g.shadows));
     h+=row('Kantenglättung (FXAA)',toggle('o_fxaa',g.fxaa!==false),'Glättet Kanten auf jeder Stufe, kostet kaum Leistung'); h+=row('Kantenglättung stark',toggle('o_msaa',g.msaa),'4× MSAA, braucht eine starke Grafikkarte');
     h+=row('Sichtweite',slider('o_view',250,900,10,g.viewDist,v=>v+' m'));
+    h+=row('Lichteffekte',select('o_fx',[[0,'Aus'],[1,'Normal'],[2,'Hoch'],[3,'Ultra']],fxLevel()),'Normal: Lichtstrahlen, Augen-Anpassung, Schärfe · Hoch: dazu Umgebungsverdeckung, weiche Schatten, Tiefenschärfe in Filmszenen · Ultra: dazu Kontaktschatten');
     h+=row('Natur und Details',select('o_detail',[[0,'Aus'],[1,'Normal'],[2,'Viel']],detailLevel()),'Blumen, Gräser, Leitpfosten, Glühwürmchen, Vögel, Milchstraße');
     h+=row('Verkehrsdichte',slider('o_traffic',0,30,1,g.traffic,v=>v+' Autos'));
     h+=row('Leuchten (Bloom)',slider('o_bloom',0,2,.05,g.bloom,pct));
@@ -3457,7 +3767,7 @@ function bindOptions(){ const on=(id,ev,fn)=>{ const e=$(id); if(e) e.addEventLi
   const chk=(id,set)=>on(id,'change',e=>{ set(e.target.checked); applySettings(); saveSettings(); });
   const custom=()=>{ SET.gfx.preset='custom'; const p=$('o_preset'); if(p) p.value='custom'; };
   on('o_preset','change',e=>{ const p=PRESETS[e.target.value]; SET.gfx.preset=e.target.value; if(p){ delete SET.gfx.dprCap; delete SET.gfx.fpsCap; delete SET.gfx.minScale; Object.assign(SET.gfx,p); } applySettings(); saveSettings(); renderOptions(); });
-  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_detail','change',e=>{ SET.gfx.detail=+e.target.value; custom(); applySettings(); saveSettings(); });
+  num('o_scale',v=>SET.gfx.scale=v,custom); chk('o_adaptive',v=>SET.gfx.adaptive=v); on('o_shadows','change',e=>{ SET.gfx.shadows=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_detail','change',e=>{ SET.gfx.detail=+e.target.value; custom(); applySettings(); saveSettings(); }); on('o_fx','change',e=>{ SET.gfx.fx=+e.target.value; custom(); applySettings(); saveSettings(); });
   chk('o_msaa',v=>{ SET.gfx.msaa=v; custom(); }); chk('o_fxaa',v=>{ SET.gfx.fxaa=v; }); num('o_view',v=>SET.gfx.viewDist=v,custom); num('o_traffic',v=>SET.gfx.traffic=v,custom); num('o_bloom',v=>SET.gfx.bloom=v,custom);
   num('o_exposure',v=>SET.gfx.exposure=v); num('o_fov',v=>SET.gfx.fov=v); chk('o_vignette',v=>SET.gfx.vignette=v); chk('o_grain',v=>SET.gfx.grain=v); chk('o_fps',v=>SET.gfx.fps=v);
   for(const k of ['master','music','engine','fx','amb']) num('o_'+k,v=>SET.snd[k]=v); chk('o_mute',v=>SET.snd.mute=v);
@@ -3519,7 +3829,7 @@ async function cloudDown(){ if(!LB.save||cloudBusy) return; cloudBusy=true; clou
 
 /* ===== Boot, UI wiring, input ===== */
 const touchResets=[];
-function initUI(){
+function initUI(){ initPhotoMode();
   bindUI();
   addEventListener('keydown',e=>{ const k=(e.key||'').toLowerCase();
     if(!$('optO').hidden){ if(rebinding){ e.preventDefault&&e.preventDefault(); handleRebind(k); return; } if(k==='escape') closeOptions(); return; }

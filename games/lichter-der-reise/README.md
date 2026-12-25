@@ -13,9 +13,12 @@ Runs in current Chrome/Edge (desktop and Android) and Safari 26+ (macOS, iOS, iP
 ## Controls
 W A S D / arrow keys drive · Space Lichtstoß (boost, costs 5 sparks) · C swap car (when stopped) · K map · P pause · M sound · touch buttons on phones · gamepad.
 
+**Fotomodus (photo mode):** F (or Pause → Fotomodus) stops the world. Drag or arrow keys turn the camera, mouse wheel or Q/E zoom, T switches the look (natural, warm, cool, film, black and white), the slider sets the time of day, Space saves a PNG, F or Esc drives on.
+
 ## Structure
 `src/` is bundled by `python3 build.py` into one `index.html`.
-- `renderer.js` WebGPU: sun/moon shadow map, HDR forward pass with 4× MSAA, glass pass, bloom, ACES tonemapping, adaptive resolution.
+- `renderer.js` WebGPU: sun/moon shadow map (plus a far shadow map for the distance), HDR forward pass with 4× MSAA, glass pass, bloom, ACES tonemapping, adaptive resolution.
+- Light effects (Optionen → Grafik → Lichteffekte, set by the quality preset): *Normal* (Mittel, Handy) adds sun shafts, eye adaptation, a colour grade per time of day and sharpening; *Hoch* adds screen-space ambient occlusion, soft round shadow edges, distant shadows and depth of field in film moments; *Ultra* adds contact-hardening shadows. Every car gets a soft contact shadow on every level.
 - `shaders.js` WGSL materials: GGX lighting with clearcoat, procedural facades, pavers, wet asphalt, water, car paint, rust, foliage, grass. Sky: two mountain ranges on the horizon, moon with halo, Milky Way, cirrus streaks.
 - `openworld.js` map generation (street grids, districts, landmarks, valley, canal, motorway), colliders, road graph.
 - `nature.js` small roadside detail: grass tufts that sway, wild flowers, bushes, reeds, delineator posts, field fences. Tagged with a detail level (Grafik → Natur und Details), drawn only near the camera, never casting shadows.

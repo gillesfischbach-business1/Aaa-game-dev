@@ -2,13 +2,13 @@
 const $=id=>document.getElementById(id);
 // ---------- time of day (natural light keyframes, linear HDR) ----------
 const ENV_K={
- night:{sunCol:[.16,.2,.32],shadow:.55,skyTop:[.006,.009,.03],skyHor:[.045,.042,.09],skyGround:[.01,.01,.015],ambTop:[.028,.032,.06],ambBot:[.012,.01,.016],fog:.0016,stars:1,clouds:.35,sunSize:.0008,windows:1.0,wet:.45,exposure:1.55,sat:1.08,tint:[.97,.98,1.04],lamps:1},
- blue:{sunCol:[.5,.3,.35],shadow:.3,skyTop:[.02,.04,.12],skyHor:[.3,.18,.25],skyGround:[.03,.03,.05],ambTop:[.06,.07,.13],ambBot:[.03,.025,.035],fog:.0017,stars:.6,clouds:.4,sunSize:0,windows:1.0,wet:.3,exposure:1.35,sat:1.1,tint:[1,.98,1.02],lamps:1},
- dawn:{sunCol:[2.6,1.3,.7],shadow:.8,skyTop:[.08,.14,.32],skyHor:[.95,.55,.42],skyGround:[.06,.05,.05],ambTop:[.15,.17,.26],ambBot:[.08,.06,.06],fog:.0018,stars:.15,clouds:.5,sunSize:.004,windows:.6,wet:.3,exposure:1.0,sat:1.06,tint:[1.02,.99,.97],lamps:.7},
- morning:{sunCol:[4.8,4.1,3.3],shadow:.85,skyTop:[.035,.16,.62],skyHor:[.5,.66,.9],skyGround:[.1,.1,.1],ambTop:[.48,.6,.86],ambBot:[.3,.26,.2],fog:.0009,stars:0,clouds:.3,sunSize:.003,windows:.05,wet:.05,exposure:.95,sat:1.04,tint:[1,1,1],lamps:0},
- noon:{sunCol:[5.4,5.0,4.4],shadow:.7,skyTop:[.03,.15,.66],skyHor:[.46,.66,.94],skyGround:[.1,.1,.1],ambTop:[.55,.68,.95],ambBot:[.32,.28,.22],fog:.0008,stars:0,clouds:.3,sunSize:.003,windows:.03,wet:.03,exposure:1.0,sat:1.04,tint:[1,1,1],lamps:0},
- afternoon:{sunCol:[4.8,3.7,2.6],shadow:.85,skyTop:[.06,.18,.52],skyHor:[.7,.64,.62],skyGround:[.1,.09,.09],ambTop:[.46,.52,.74],ambBot:[.3,.23,.16],fog:.001,stars:0,clouds:.36,sunSize:.0035,windows:.1,wet:.05,exposure:.95,sat:1.05,tint:[1.02,1,.97],lamps:0},
- dusk:{sunCol:[3.4,1.65,.8],shadow:.9,skyTop:[.07,.13,.32],skyHor:[1.0,.5,.28],skyGround:[.06,.05,.05],ambTop:[.2,.22,.32],ambBot:[.09,.065,.05],fog:.0018,stars:.15,clouds:.55,sunSize:.004,windows:.75,wet:.1,exposure:.95,sat:1.05,tint:[1.02,.99,.96],lamps:.8}
+ night:{sunCol:[.16,.2,.32],shadow:.55,skyTop:[.006,.009,.03],skyHor:[.045,.042,.09],skyGround:[.01,.01,.015],ambTop:[.028,.032,.06],ambBot:[.012,.01,.016],fog:.0016,stars:1,clouds:.35,sunSize:.0008,windows:1.0,wet:.45,exposure:1.35,sat:1.08,tint:[.97,.98,1.04],lamps:1,gS:[0.93,0.97,1.08],gH:[1.07,1.0,0.89],gC:0.12},
+ blue:{sunCol:[.5,.3,.35],shadow:.3,skyTop:[.02,.04,.12],skyHor:[.3,.18,.25],skyGround:[.03,.03,.05],ambTop:[.06,.07,.13],ambBot:[.03,.025,.035],fog:.0017,stars:.6,clouds:.4,sunSize:0,windows:1.0,wet:.3,exposure:1.35,sat:1.1,tint:[1,.98,1.02],lamps:1,gS:[0.94,0.96,1.09],gH:[1.05,0.98,0.95],gC:0.1},
+ dawn:{sunCol:[2.6,1.3,.7],shadow:.8,skyTop:[.08,.14,.32],skyHor:[.95,.55,.42],skyGround:[.06,.05,.05],ambTop:[.15,.17,.26],ambBot:[.08,.06,.06],fog:.0018,stars:.15,clouds:.5,sunSize:.004,windows:.6,wet:.3,exposure:1.0,sat:1.06,tint:[1.02,.99,.97],lamps:.7,gS:[0.97,0.95,1.05],gH:[1.07,1.0,0.91],gC:0.07},
+ morning:{sunCol:[4.8,4.1,3.3],shadow:.85,skyTop:[.035,.16,.62],skyHor:[.5,.66,.9],skyGround:[.1,.1,.1],ambTop:[.42,.52,.76],ambBot:[.28,.24,.19],fog:.0009,stars:0,clouds:.3,sunSize:.003,windows:.05,wet:.05,exposure:.95,sat:1.04,tint:[1,1,1],lamps:0,gS:[0.98,1.0,1.03],gH:[1.03,1.01,0.97],gC:0.08},
+ noon:{sunCol:[5.4,5.0,4.4],shadow:.8,skyTop:[.03,.15,.66],skyHor:[.46,.66,.94],skyGround:[.1,.1,.1],ambTop:[.45,.56,.8],ambBot:[.3,.26,.2],fog:.0008,stars:0,clouds:.3,sunSize:.003,windows:.03,wet:.03,exposure:1.0,sat:1.04,tint:[1,1,1],lamps:0,gS:[0.99,1.0,1.02],gH:[1.01,1.0,0.99],gC:0.1},
+ afternoon:{sunCol:[4.8,3.7,2.6],shadow:.85,skyTop:[.06,.18,.52],skyHor:[.7,.64,.62],skyGround:[.1,.09,.09],ambTop:[.46,.52,.74],ambBot:[.3,.23,.16],fog:.001,stars:0,clouds:.36,sunSize:.0035,windows:.1,wet:.05,exposure:.95,sat:1.05,tint:[1.02,1,.97],lamps:0,gS:[0.97,0.99,1.04],gH:[1.05,1.01,0.94],gC:0.1},
+ dusk:{sunCol:[3.4,1.65,.8],shadow:.9,skyTop:[.07,.13,.32],skyHor:[1.0,.5,.28],skyGround:[.06,.05,.05],ambTop:[.2,.22,.32],ambBot:[.09,.065,.05],fog:.0018,stars:.15,clouds:.55,sunSize:.004,windows:.75,wet:.1,exposure:.95,sat:1.05,tint:[1.02,.99,.96],lamps:.8,gS:[0.94,0.96,1.07],gH:[1.08,0.99,0.87],gC:0.12}
 };
 const KEYS=[[0,'night'],[5.0,'night'],[6.1,'dawn'],[8,'morning'],[12.5,'noon'],[16.5,'afternoon'],[18.7,'dusk'],[19.9,'blue'],[21,'night'],[24,'night']];
 const envCur=JSON.parse(JSON.stringify(ENV_K.dusk)); envCur.sunDir=[-1,.1,.3]; envCur.rain=0;
@@ -299,7 +299,7 @@ function drawBigMap(){ const c=UI.mapC; if(!c||!mapImg) return; const g=c.getCon
   g.save(); g.translate(pq[0],pq[1]); g.rotate(-yawW(pl.x,pl.z,pl.h)); g.fillStyle='#ff6f91'; g.beginPath(); g.moveTo(0,-9); g.lineTo(-6,7); g.lineTo(6,7); g.closePath(); g.fill(); g.restore(); }
 
 // ---------- frame ----------
-const cam={pos:[0,3,8],tgt:[0,1,-10],fov:58}; const _camCols=[];
+const cam={pos:[0,3,8],tgt:[0,1,-10],fov:58}; const _camCols=[]; const contactCars=[];
 function drawStatic(o,t,lampK,lights,lod){ let y=o.y; if(o.bob!==undefined) y+=Math.sin(t*.8+o.bob)*.4; let p=o.p;
   if(o.mat===MAT.EMI&&o.L&&o.bob===undefined) p*=Math.max(.06,lampK);
   if(o===LM.lichtTop) p=LM.lit?18:.25;
@@ -326,7 +326,7 @@ function buildFrame(){
   if(G.camMode==='chase'){ const ch=V.cam[0]*SET.ctl.camHeight, cd=V.cam[1]*SET.ctl.camDist; const bk0=G.boostK||0, back=cd+Math.abs(pl.v)*.05+1.4*bk0; const sx=Math.sin(G.camYaw), sz=Math.cos(G.camYaw);
     // keep the camera out of buildings: march from the car towards the wanted position
     let tHit=1; for(let k=1;k<=14;k++){ const tt=k/14; const px=pl.x+sx*back*tt, pz=pl.z+sz*back*tt; colsNear(px,pz,_camCols);
-      let inside=false; for(const b of _camCols){ if(Math.min(b.x1-b.x0,b.z1-b.z0)>3&&px>b.x0-.5&&px<b.x1+.5&&pz>b.z0-.5&&pz<b.z1+.5){ inside=true; break; } } if(inside){ tHit=Math.max(.22,tt-.1); break; } }
+      let inside=false; for(const b of _camCols){ if((Math.min(b.x1-b.x0,b.z1-b.z0)>3||b.tag==='bld')&&px>b.x0-.5&&px<b.x1+.5&&pz>b.z0-.5&&pz<b.z1+.5){ inside=true; break; } } if(inside){ tHit=Math.max(.22,tt-.1); break; } }
     G.camK=tHit<(G.camK||1)?tHit:lerp(G.camK||1,tHit,.04);
     const bk=back*G.camK; cam.pos=[pl.x+sx*bk+rr(-sh,sh),ch*lerp(1.25,1,G.camK)+Math.abs(pl.v)*.012+rr(-sh,sh),pl.z+sz*bk]; G.look=lerp(G.look||0,(pl.steer||0)*Math.min(1,Math.abs(pl.v)/15)*5,.05); const lc=Math.cos(G.camYaw); /* the view leans a little into the bend you are steering through */
     cam.tgt=[pl.x-sx*14+lc*G.look,1.2,pl.z-sz*14-sx*G.look]; cam.fov=lerp(cam.fov,56+SET.gfx.fov+12*bk0+6*(G.driftKick||0)+Math.abs(pl.v)*.16,.1);
@@ -335,6 +335,7 @@ function buildFrame(){
       const hb=Math.sin(G.time*11)*.0035*Math.min(1,Math.abs(pl.v)/12)+rr(-sh,sh)*.5; const look=(pl.steer||0)*7;
       cam.pos=[pl.x+E[0]*c+E[2]*s,E[1]+hb,pl.z-E[0]*s+E[2]*c]; cam.tgt=[cam.pos[0]-s*30+c*look,E[1]-.9-(pl.pitch||0)*20,cam.pos[2]-c*30-s*look]; cam.fov=lerp(cam.fov,(G.view===1?70:74)+SET.gfx.fov+(G.boostT>0?9:0)+Math.abs(pl.v)*.12,.1); } }
   else if(G.camMode==='quiet'&&G.quiet) quietCam(cam,pl);
+  else if(G.camMode==='photo'&&G.photo) photoCam(cam,pl);
   else if(G.camMode==='orbit'){ const a=G.time*.1; cam.pos=[pl.x+Math.sin(a)*10,2.6,pl.z+Math.cos(a)*10]; cam.tgt=[pl.x,1.1,pl.z]; cam.fov=50; }
   else if(G.camMode==='standing'){ const s=G.standAt, a=Math.sin(G.time*.15)*.35; cam.pos=[s.x+Math.sin(a)*6.5,1.4,s.z-Math.cos(a)*6.5]; cam.tgt=[s.x,3.0,s.z]; cam.fov=58; }
   else { const f=G.finalePos||{x:pl.x,z:pl.z}; const L=LM.licht;
@@ -343,6 +344,9 @@ function buildFrame(){
   /* switching between driving and a conversation glides instead of cutting: the camera eases from where it was for about a second */
   if(G.camModeLast!==G.camMode){ const r=G.camRaw; if(G.camModeLast&&r&&Math.hypot(r.pos[0]-cam.pos[0],r.pos[2]-cam.pos[2])<60) G.camFrom={pos:r.pos.slice(),tgt:r.tgt.slice(),fov:r.fov,t:0}; else G.camFrom=null; G.camModeLast=G.camMode; }
   if(G.camFrom){ const F=G.camFrom; F.t+=1/60; const k=smooth(clamp(F.t/1.1,0,1)); for(let i=0;i<3;i++){ cam.pos[i]=lerp(F.pos[i],cam.pos[i],k); cam.tgt[i]=lerp(F.tgt[i],cam.tgt[i],k); } cam.fov=lerp(F.fov,cam.fov,k); if(k>=1) G.camFrom=null; }
+  /* film moments (conversation, quiet viewpoint, standing, finale) get a shallow depth of field on what the camera looks at; it eases in with the camera glide */
+  { const cine=G.camMode!=='chase'&&G.camMode!=='dark', D=G.dof||(G.dof={focus:10,k:0}); D.k=lerp(D.k,cine?1:0,cine?.04:.12); if(D.k<.005) D.k=0;
+    D.focus=lerp(D.focus,Math.hypot(cam.tgt[0]-cam.pos[0],cam.tgt[1]-cam.pos[1],cam.tgt[2]-cam.pos[2]),D.k>0?.2:1); }
   G.camRaw={pos:cam.pos.slice(),tgt:cam.tgt.slice(),fov:cam.fov};
   WARP(cam.pos[0],cam.pos[2]); const ccx=WP.x, ccz=WP.z; WARP(cam.tgt[0],cam.tgt[2]); const wtx=WP.x, wtz=WP.z; // the static world is stored bent, so cull it with the bent camera
   const RAD=SET.gfx.viewDist, RS=Math.min(125,RAD*.4), gx=Math.floor(ccx/CELL), gz=Math.floor(ccz/CELL), nR=Math.ceil(RAD/CELL);
@@ -368,6 +372,12 @@ function buildFrame(){
   drawCar(pl,PEOPLE_SUP,lightsOn);
   if(G.spitT>0){ G.spitT-=1/60; const c2=Math.cos(pl.h), s2=Math.sin(pl.h); const lp=G.spitP||1; Lt(pl.x+1.9*s2,1.2,pl.z+1.9*c2,60*lp,26*lp,6*lp,5+2*lp); }
   if(G.parked) drawCar(G.parked,G.state==='drive'?null:VAL_SUP,false);
+  /* cars that get a soft contact shadow (see carAO in shaders.js): the player, then the nearest parked and moving cars */
+  { const C=contactCars; C.length=0; const fx0=cam.tgt[0], fz0=cam.tgt[2], V0=VEH[pl.car]||VEH.kompakt; C.push([pl.x,pl.z,pl.h,V0.half[0],V0.half[1],.7]);
+    if(G.parked){ const Vp=VEH[G.parked.car]||VEH.kompakt; C.push([G.parked.x,G.parked.z,G.parked.h,Vp.half[0],Vp.half[1],.7]); }
+    const cand=[]; for(const k of PARKCARS){ const d=Math.hypot(k.x-fx0,k.z-fz0); if(d<110){ const Vk=VEH[k.car]||VEH.kompakt; cand.push([k.x,k.z,k.h,Vk.half[0],Vk.half[1],.65,d]); } }
+    for(const t of TRAFFIC){ const d=Math.hypot(t.x-fx0,t.z-fz0); if(d<110) cand.push([t.x,t.z,t.h,.92,2.2,.65,d]); }
+    cand.sort((a,b)=>a[6]-b[6]); for(const c of cand){ if(C.length>=24) break; C.push(c); } }
   { let near=null, nd=6.5; for(const k of PARKCARS){ const d=Math.hypot(k.x-pl.x,k.z-pl.z); if(d>170) continue; if(d<nd){ nd=d; near=k; } drawParts(carParts(k,d>42),k.x,0,k.z,k.h,{headOn:false}); }
     // a soft glow under the car you could take, and a one-time hint
     if(near&&G.state==='drive'&&Math.abs(pl.v)<3){ { const fx2=-Math.sin(near.h), fz2=-Math.cos(near.h), Ln=VEH[near.car].half[1]+.5; for(const e of [-1,1]) P(MESHIDX.sph,near.x+fx2*Ln*e,.35,near.z+fz2*Ln*e,0,.22,.22,.22,MAT.EMI,1,.78,.35,3+2*Math.sin(t*5)); } if(G.nearCar!==near){ G.nearCar=near; toast(isTouch?'Auto nehmen: ⇄ antippen':'Auto nehmen: Taste '+String(SET.ctl.keys.swap).toUpperCase()); } } else if(!near) G.nearCar=null; }
@@ -408,7 +418,7 @@ function frame(now){
   // The simulation always runs in real time: a slow frame is caught up in several small steps instead of slowing the game down.
   if(G.state!=='pause'&&G.state!=='map'){ const simT=Math.min(dtRaw,.5), n=Math.min(16,Math.max(1,Math.ceil(simT*30),Math.ceil(simT*Math.abs(G.player?G.player.v:0)/1.0))); try{ for(let i=0;i<n;i++) update(simT/n); }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); } }
   try{ buildFrame(); const pl=G.player||{x:0,z:0}; const dark=G.camMode==='dark';
-    renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),window.__snapReq||null);
+    renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0,grade:{s:envCur.gS,h:envCur.gH,c:envCur.gC},dof:G.dof},shadowCtr(pl),window.__snapReq||null);
     window.__snapReq=null; }catch(e){ console.error(e); if(typeof showErr==='function') showErr(e); }
   // safety net: never an empty picture. Title state without its screen, or a conversation without its text box, puts the UI back.
   if(G.state==='title'&&$('title').hidden&&$('optO').hidden){ $('title').hidden=false; } else if(G.state==='talk'&&UI.dialog.hidden&&dlg.cur&&G.camMode==='orbit'){ UI.dialog.hidden=false; }
@@ -428,15 +438,17 @@ let gpuLost=false;
 let rescueN=0;
 function rescueStep(avg){ const g=SET.gfx, floor=Math.min(.75,R.maxScale); let what=''; // never coarser than three quarters of a screen point per pixel, except in an emergency
   if(avg>.2&&(g.msaa||g.shadows>0||g.viewDist>300||R.scale>floor+.01)){ // far too slow (under 5 pictures per second): everything down at once
-    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.detail=0; g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
+    g.msaa=false; g.shadows=0; g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); g.bloom=Math.min(g.bloom,.6); g.detail=0; g.fx=0; g.preset='custom'; applySettings(); R.scale=Math.min(.5,R.maxScale); R.needResize=true; rescueN++;
     toast('Grafik stark reduziert, damit das Spiel auf diesem Gerät läuft'); return; }
   if(R.scale>floor+.01){ R.scale=Math.max(floor,R.scale*(avg>.09?.55:.72)); R.needResize=true; what='Auflösung'; }
+  else if(fxLevel()>1){ g.fx=1; what='Lichteffekte'; }
   else if(g.msaa){ g.msaa=false; what='Kantenglättung'; }
   else if(g.shadows>1024){ g.shadows=1024; what='Schatten'; }
   else if(detailLevel()>1){ g.detail=1; what='Details'; }
   else if(g.viewDist>300||g.traffic>6){ g.viewDist=Math.min(g.viewDist,300); g.traffic=Math.min(g.traffic,6); what='Sichtweite'; }
   else if(g.shadows>0){ g.shadows=0; what='Schatten'; }
   else if(detailLevel()>0){ g.detail=0; what='Details'; }
+  else if(fxLevel()>0){ g.fx=0; what='Lichteffekte'; }
   else if(g.bloom>0||g.grain){ g.bloom=0; g.grain=false; g.vignette=false; what='Effekte'; }
   else if(avg>.1&&R.scale>.3){ R.scale=Math.max(.3,R.scale*.7); R.needResize=true; return; } // last resort: a coarse picture beats a frozen one
   else return;
@@ -448,5 +460,5 @@ function onDeviceLost(info){ gpuLost=true; try{ autosave(); }catch(e){} $('errTe
 function shadowCtr(pl){ WARP(pl.x-Math.sin(G.camYaw)*14,pl.z-Math.cos(G.camYaw)*14); return [WP.x,0,WP.z]; }
 /* test hook: render exactly one frame and wait until the GPU has finished it */
 async function renderNow(snapCb){ buildFrame(); const pl=G.player||{x:0,z:0}; const dark=G.camMode==='dark';
-  renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0},shadowCtr(pl),snapCb||null);
+  renderFrame(cam,envCur,G.time,{exposure:envCur.exposure*(dark?.55:1)*Math.pow(2,SET.gfx.exposure),bloom:.045*SET.gfx.bloom,flash:G.flash*.6,fade:0,sat:envCur.sat*(dark?.45:1),tint:envCur.tint,vignette:SET.gfx.vignette?.5:0,grain:SET.gfx.grain?.018:0,grade:{s:envCur.gS,h:envCur.gH,c:envCur.gC},dof:G.dof},shadowCtr(pl),snapCb||null);
   await R.device.queue.onSubmittedWorkDone(); }
